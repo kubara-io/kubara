@@ -6,6 +6,7 @@ This page provides an overview of all Architecture Decision Records (ADRs) in **
 
 ## Overview
 
+<<<<<<< HEAD
 | ADR                                                                        | Title                                                                | Status   |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------- |
 | [ADR-0001](ADR-0001-replace-deprecated-nginx-ingress.md)                   | Replace Deprecated Nginx Ingress                                     | accepted |
