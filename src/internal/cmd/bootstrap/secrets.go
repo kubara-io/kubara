@@ -39,7 +39,11 @@ func (sm *SecretManager) CreateHubSecrets(ctx context.Context, o *Options) error
 	k8sOpts.DryRun = o.DryRun
 
 	var manifest []byte
-	imagePullSecret, err := sm.createImagePullSecret(o.Credentials, argocdNamespace)
+	imagePullSecretName := "image-pull-secret"
+	if o.ClusterConfig != nil {
+		imagePullSecretName = o.ClusterConfig.DefaultImagePullSecretName()
+	}
+	imagePullSecret, err := sm.createImagePullSecret(o.Credentials, argocdNamespace, imagePullSecretName)
 	if err != nil {
 		return fmt.Errorf("create image pull secret: %w", err)
 	}
@@ -157,8 +161,8 @@ func (sm *SecretManager) createGitRepositorySecret(cluster *config.Cluster, cred
 }
 
 // createImagePullSecret creates the docker registry pull secret
-func (sm *SecretManager) createImagePullSecret(creds *Credentials, namespace string) (*corev1.Secret, error) {
-	if creds == nil || creds.DockerconfigBase64 == "" {
+func (sm *SecretManager) createImagePullSecret(creds *Credentials, namespace, name string) (*corev1.Secret, error) {
+	if name == "" || creds == nil || !isConfigured(creds.DockerconfigBase64) {
 		return nil, nil
 	}
 
@@ -173,7 +177,7 @@ func (sm *SecretManager) createImagePullSecret(creds *Credentials, namespace str
 			Kind:       "Secret",
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      "image-pull-secret",
+			Name:      name,
 			Namespace: namespace,
 		},
 		Type: corev1.SecretTypeDockerConfigJson,
