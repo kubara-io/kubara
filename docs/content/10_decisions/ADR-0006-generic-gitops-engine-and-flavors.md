@@ -54,7 +54,7 @@ In all cases, the GitOps engine belongs to the **hub**. Placing `gitops` inside 
 - **Clear separation**: The `hub` gets a dedicated block and `clusters` gets renamed to `spokes`
 - **Enforces the hub model**: Prevents conflicting engine choices in the same repository.
 - **Simpler spoke entries**: Spoke clusters only list their stage, DNS, catalogs, and enabled services.
-- **Handles overrides easily**: If a spoke needs a different branch, use a short `gitopsOverrides` field (like `targetRevision: staging`).
+- **Handles overrides easily**: If a spoke needs a different branch, use a the struct `gitopsOverrides` and its subfields (like `targetRevision: staging`).
 
 #### Per-cluster `clusters[].gitops` (old approach)
 - **Too much repetition.** 20 spoke clusters mean repeating the same repository block 20 times.
@@ -69,8 +69,9 @@ In all cases, the GitOps engine belongs to the **hub**. Placing `gitops` inside 
 - A top-level `gitops:` section holds all GitOps engine settings, repository links, credentials, and extra fleet tools.
 - A top-level `hub:` sections holds all settings for the Hub-cluster as there can always be only a single hub per config file.
 - The `clusters[]` array no longer contains `argocd` blocks nor the `hub` and can therefore be renamed to `spokes[]`
+- Clusters don't specify a type field anymore because they are implicitely derived from their config location.
 - Spoke clusters only specify cluster-specific information (stage, DNS, catalogs, enabled services).
-- An optional `gitopsOverrides` field on a spoke cluster allows tracking a different git branch or revision when needed.
+- An optional `gitopsOverrides` struct on a spoke cluster allows for setting gitops options like tracking a different git branch or revision when needed.
 
 ---
 
@@ -109,7 +110,6 @@ hub:
 # Spoke clusters: Managed from the hub
 spokes:
   - name: workload-spoke-01
-    type: spoke
     stage: prod
     dnsName: spoke01.example.com
     catalogs:
@@ -122,7 +122,6 @@ spokes:
 
   # Spoke cluster using a different git branch
   - name: workload-spoke-staging
-    type: spoke
     stage: staging
     dnsName: spoke-stage.example.com
     gitopsOverrides:
@@ -151,7 +150,6 @@ gitops:
 
 hub:
   name: flux-hub
-  type: hub
   stage: prod
   dnsName: flux-hub.example.com
   catalogs:
@@ -162,7 +160,6 @@ hub:
 
 spokes:
   - name: flux-spoke-01
-    type: spoke
     stage: dev
     dnsName: spoke01.dev.example.com
     catalogs:
@@ -203,7 +200,6 @@ gitops:
 
 hub:
   name: management-hub
-  type: hub
   stage: prod
   dnsName: hub.example.com
   catalogs:
@@ -216,7 +212,6 @@ hub:
 
 spokes:
   - name: edge-spoke-factory-1
-    type: spoke
     stage: prod
     dnsName: edge-f1.internal.example.com
     catalogs:
