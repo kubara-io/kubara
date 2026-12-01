@@ -55,16 +55,13 @@ func CreateAddClusterCommand() *cli.Command {
 			}
 			currentConfig := configStore.GetConfig()
 
-			clusters := currentConfig.Clusters
-			for _, existing := range clusters {
-				if existing.Name == spokeName {
-					return fmt.Errorf("cluster %q already exists", spokeName)
-				}
+			if currentConfig.FindCluster(spokeName) != nil {
+				return fmt.Errorf("cluster %q already exists", spokeName)
 			}
 
-			newCluster := config.CreateSpokeScaffolding(spokeName, catalogOptions)
+			newSpoke := config.CreateSpokeScaffolding(spokeName, catalogOptions)
 
-			currentConfig.Clusters = append(clusters, newCluster)
+			currentConfig.Spokes = append(currentConfig.Spokes, newSpoke)
 
 			if err = configStore.ApplyServiceCatalogDefaults(); err != nil {
 				return fmt.Errorf("apply spoke catalog defaults: %w", err)

@@ -3,6 +3,7 @@ package cluster_test
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	flags "github.com/kubara-io/kubara/cmd"
@@ -68,4 +69,11 @@ func TestAddNewSpokesCluster(t *testing.T) {
 	err := app.Run(context.Background(), args)
 
 	require.NoError(t, err)
+
+	saved, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	assert.Contains(t, string(saved), "hub:")
+	assert.Contains(t, string(saved), "spokes:")
+	assert.Contains(t, string(saved), spokeName)
+	assert.NotContains(t, string(saved), "clusters:")
 }

@@ -83,11 +83,11 @@ func TestInitLocalModeScaffoldsLocalCluster(t *testing.T) {
 		Spec config.Config `json:"spec"`
 	}
 	require.NoError(t, yaml.Unmarshal(data, &generated))
-	require.Len(t, generated.Spec.Clusters, 1)
-	assert.Equal(t, "test-cluster", generated.Spec.Clusters[0].Name)
-	assert.Equal(t, "local", generated.Spec.Clusters[0].Stage)
-	assert.Equal(t, "test-cluster-local.traefik.me", generated.Spec.Clusters[0].DNSName)
-	assert.Nil(t, generated.Spec.Clusters[0].Terraform)
+	assert.Equal(t, "test-cluster", generated.Spec.Hub.Name)
+	assert.Equal(t, "local", generated.Spec.Hub.Stage)
+	assert.Equal(t, "test-cluster-local.traefik.me", generated.Spec.Hub.DNSName)
+	assert.Nil(t, generated.Spec.Hub.Terraform)
+	assert.Empty(t, generated.Spec.Spokes)
 
 	// Verify .gitignore is created and contains .env and env.example
 	gitignorePath := filepath.Join(workDir, ".gitignore")
@@ -138,8 +138,8 @@ func TestInitPersistsBootstrapCatalogOverride(t *testing.T) {
 	require.NotNil(t, generated.Spec.GitOps)
 	assert.Equal(t, config.GitOpsEngineArgoCD, generated.Spec.GitOps.Engine)
 	assert.Equal(t, config.ArgoCDSelfManagedEnabled, generated.Spec.GitOps.SelfManaged)
-	require.Len(t, generated.Spec.Clusters, 1)
-	assert.Equal(t, []string{generalPath}, generated.Spec.Clusters[0].Catalogs)
+	assert.Equal(t, []string{generalPath}, generated.Spec.Hub.Catalogs)
+	assert.Empty(t, generated.Spec.Spokes)
 }
 
 func TestEnsureRenovateConfig(t *testing.T) {

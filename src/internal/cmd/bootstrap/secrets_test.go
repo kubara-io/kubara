@@ -15,6 +15,7 @@ func TestCreateGitRepositorySecret(t *testing.T) {
 	tests := []struct {
 		name       string
 		cluster    *config.Cluster
+		gitops     *config.GitOps
 		creds      *Credentials
 		wantName   string
 		wantURL    string
@@ -26,12 +27,12 @@ func TestCreateGitRepositorySecret(t *testing.T) {
 			cluster: &config.Cluster{
 				Name:  "test",
 				Stage: "dev",
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/example/repo.git",
-							},
+			},
+			gitops: &config.GitOps{
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{
+							URL: "https://github.com/example/repo.git",
 						},
 					},
 				},
@@ -56,12 +57,12 @@ func TestCreateGitRepositorySecret(t *testing.T) {
 			cluster: &config.Cluster{
 				Name:  "test",
 				Stage: "dev",
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "ssh://git.example.com/example/repo.git",
-							},
+			},
+			gitops: &config.GitOps{
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{
+							URL: "ssh://git.example.com/example/repo.git",
 						},
 					},
 				},
@@ -83,12 +84,12 @@ func TestCreateGitRepositorySecret(t *testing.T) {
 			cluster: &config.Cluster{
 				Name:  "test",
 				Stage: "dev",
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/example/repo.git",
-							},
+			},
+			gitops: &config.GitOps{
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{
+							URL: "https://github.com/example/repo.git",
 						},
 					},
 				},
@@ -115,7 +116,7 @@ func TestCreateGitRepositorySecret(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			secret := sm.createGitRepositorySecret(tt.cluster, tt.creds)
+			secret := sm.createGitRepositorySecret(tt.cluster, tt.gitops, tt.creds)
 			require.NotNil(t, secret)
 			assert.Equal(t, tt.wantName, secret.Name)
 			assert.Equal(t, tt.wantURL, secret.StringData["url"])
@@ -139,7 +140,7 @@ func TestCreateHelmRepositorySecret(t *testing.T) {
 			Name:  "test",
 			Stage: "dev",
 		}
-		secret := sm.createHelmRepositorySecret(cluster, &Credentials{})
+		secret := sm.createHelmRepositorySecret(cluster, &config.GitOps{}, &Credentials{})
 		assert.Nil(t, secret)
 	})
 
@@ -147,13 +148,13 @@ func TestCreateHelmRepositorySecret(t *testing.T) {
 		cluster := &config.Cluster{
 			Name:  "test",
 			Stage: "dev",
-			ArgoCD: &config.ArgoCD{
-				HelmRepo: &config.HelmRepository{
-					URL: "https://charts.example.com",
-				},
+		}
+		gitops := &config.GitOps{
+			HelmRepo: &config.HelmRepository{
+				URL: "https://charts.example.com",
 			},
 		}
-		secret := sm.createHelmRepositorySecret(cluster, &Credentials{
+		secret := sm.createHelmRepositorySecret(cluster, gitops, &Credentials{
 			HelmRepoUsername: "user",
 			HelmRepoPassword: "pass",
 		})
@@ -170,13 +171,13 @@ func TestCreateHelmRepositorySecret(t *testing.T) {
 		cluster := &config.Cluster{
 			Name:  "test",
 			Stage: "dev",
-			ArgoCD: &config.ArgoCD{
-				HelmRepo: &config.HelmRepository{
-					URL: "oci://registry-1.docker.io/bitnamicharts",
-				},
+		}
+		gitops := &config.GitOps{
+			HelmRepo: &config.HelmRepository{
+				URL: "oci://registry-1.docker.io/bitnamicharts",
 			},
 		}
-		secret := sm.createHelmRepositorySecret(cluster, &Credentials{})
+		secret := sm.createHelmRepositorySecret(cluster, gitops, &Credentials{})
 
 		require.NotNil(t, secret)
 		assert.Equal(t, "registry-1.docker.io/bitnamicharts", secret.StringData["url"])

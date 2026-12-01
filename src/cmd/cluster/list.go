@@ -42,14 +42,15 @@ func CreateClusterList() *cli.Command {
 				return fmt.Errorf("config load: %w", err)
 			}
 
-			clusters := configStore.GetConfig().Clusters
-
 			writer := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 			_, err = fmt.Fprintln(writer, "NAME\tTYPE\tPROVIDER")
 			if err != nil {
 				return fmt.Errorf("print table head into buffer: %w", err)
 			}
-			for _, cluster := range clusters {
+			for cluster := range configStore.GetConfig().AllClusters() {
+				if cluster.Name == "" {
+					continue
+				}
 				provider := config.TerraformProviderNone
 				if cluster.Terraform != nil {
 					provider = cluster.Terraform.Provider

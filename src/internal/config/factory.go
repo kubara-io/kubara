@@ -32,22 +32,17 @@ func InferGitRemote(cwd string) (string, GitAuthMode) {
 	return "", GitAuthModeHTTPS
 }
 
-// NewDefaultClusterWithCatalog creates a new Cluster scaffold for kubara init.
-func NewDefaultClusterWithCatalog(cwd string, catalogOptions catalog.LoadOptions) (Cluster, error) {
-	effectiveCatalogOptions := clusterCatalogLoadOptions(catalogOptions)
-	services, err := createServicesFromCatalogWithOptions(effectiveCatalogOptions, "")
-	if err != nil {
-		return Cluster{}, fmt.Errorf("create services from catalog: %w", err)
-	}
-
+// NewDefaultGitOps creates a default GitOps configuration for kubara init.
+func NewDefaultGitOps(cwd string) *GitOps {
 	inferredURL, authMode := InferGitRemote(cwd)
 	gitRepoURL := inferredURL
 	if gitRepoURL == "" {
 		gitRepoURL = "https://git.example.com/platform/repo.git"
 	}
 
-	argoCD := ArgoCD{
-		SelfManaged: ArgoCDSelfManagedEnabled,
+	return &GitOps{
+		Engine:      GitOpsEngineArgoCD,
+		SelfManaged: GitOpsSelfManagedEnabled,
 		Repo: RepoProto{
 			AuthMode: authMode,
 			Git: &RepoType{
@@ -64,6 +59,28 @@ func NewDefaultClusterWithCatalog(cwd string, catalogOptions catalog.LoadOptions
 		ClusterSecrets: ClusterSecrets{
 			Provider: ClusterSecretsProviderAutoRotator,
 		},
+	}
+}
+
+// NewDefaultConfigWithCatalog creates a new Config scaffold for kubara init.
+func NewDefaultConfigWithCatalog(cwd string, catalogOptions catalog.LoadOptions) (*Config, error) {
+	hub, err := NewDefaultClusterWithCatalog(cwd, catalogOptions)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Config{
+		GitOps: NewDefaultGitOps(cwd),
+		Hub:    hub,
+	}, nil
+}
+
+// NewDefaultClusterWithCatalog creates a new Cluster scaffold for kubara init.
+func NewDefaultClusterWithCatalog(cwd string, catalogOptions catalog.LoadOptions) (Cluster, error) {
+	effectiveCatalogOptions := clusterCatalogLoadOptions(catalogOptions)
+	services, err := createServicesFromCatalogWithOptions(effectiveCatalogOptions, "")
+	if err != nil {
+		return Cluster{}, fmt.Errorf("create services from catalog: %w", err)
 	}
 
 	return Cluster{
@@ -89,7 +106,6 @@ func NewDefaultClusterWithCatalog(cwd string, catalogOptions catalog.LoadOptions
 				Email: "<your-email@my-domain.com>",
 			},
 		},
-		ArgoCD:   &argoCD,
 		Catalogs: append([]string(nil), effectiveCatalogOptions.Catalogs...),
 		Services: services,
 	}, nil
@@ -142,33 +158,35 @@ func createServicesFromCatalogWithOptions(catalogOptions catalog.LoadOptions, cl
 	return services, nil
 }
 
-func CreateSpokeScaffolding(name string, catalogOptions catalog.LoadOptions) Cluster {
+func CreateSpokeScaffolding(name string, catalogOptions catalog.LoadOptions) SpokeCluster {
 	effectiveCatalogOptions := clusterCatalogLoadOptions(catalogOptions)
 
-	return Cluster{
-		Name:    name,
-		Stage:   "<stage>",
-		Type:    "spoke",
-		DNSName: "<dns-name>",
-		SSOOrg:  "<my-org>",
-		SSOTeam: "<my-team>",
-		Networking: ClusterNetworking{
-			Type: NetworkingIngress,
-			Ingress: &IngressNetworking{
-				ClassName: "traefik",
+	return SpokeCluster{
+		Cluster: Cluster{
+			Name:    name,
+			Stage:   "<stage>",
+			Type:    Spoke,
+			DNSName: "<dns-name>",
+			SSOOrg:  "<my-org>",
+			SSOTeam: "<my-team>",
+			Networking: ClusterNetworking{
+				Type: NetworkingIngress,
+				Ingress: &IngressNetworking{
+					ClassName: "traefik",
+				},
 			},
-		},
-		Terraform: &Terraform{
-			Provider:          "<provider>",
-			ProjectID:         "<project-id>",
-			KubernetesType:    "<edge or ske>",
-			KubernetesVersion: "<version>",
-			DNS: DNS{
-				Name:  "<dns-name>",
-				Email: "<dns-mail>",
+			Terraform: &Terraform{
+				Provider:          "<provider>",
+				ProjectID:         "<project-id>",
+				KubernetesType:    "<edge or ske>",
+				KubernetesVersion: "<version>",
+				DNS: DNS{
+					Name:  "<dns-name>",
+					Email: "<dns-mail>",
+				},
 			},
+			Catalogs: append([]string(nil), effectiveCatalogOptions.Catalogs...),
+			Services: nil,
 		},
-		Catalogs: append([]string(nil), effectiveCatalogOptions.Catalogs...),
-		Services: nil,
 	}
 }

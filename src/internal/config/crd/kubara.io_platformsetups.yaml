@@ -45,173 +45,6 @@ spec:
                 description: BootstrapCatalog is the global bootstrap catalog reference.
                 minLength: 1
                 type: string
-              clusters:
-                description: Clusters defines the list of Kubernetes clusters managed
-                  by the platform.
-                items:
-                  description: Cluster defines the configuration for a single Kubernetes
-                    cluster.
-                  properties:
-                    catalogs:
-                      description: Catalogs specifies additional catalog references
-                        available to this cluster.
-                      items:
-                        type: string
-                      type: array
-                    dnsName:
-                      description: DNSName is the primary domain name for the cluster.
-                      format: hostname
-                      type: string
-                    name:
-                      description: Name is the unique identifier for the cluster.
-                      minLength: 1
-                      type: string
-                    networking:
-                      description: Networking configures routing settings consumed
-                        by catalog templates.
-                      properties:
-                        gateway:
-                          description: Gateway configures global Gateway settings.
-                          properties:
-                            name:
-                              description: Name of the parent Gateway.
-                              minLength: 1
-                              type: string
-                            namespace:
-                              description: Namespace of the parent Gateway.
-                              minLength: 1
-                              type: string
-                            sectionName:
-                              description: Optional listener name on the parent Gateway.
-                              minLength: 1
-                              type: string
-                          required:
-                          - name
-                          - namespace
-                          type: object
-                        ingress:
-                          description: Ingress configures global Ingress settings.
-                          properties:
-                            className:
-                              default: traefik
-                              description: ClassName is the Ingress class name to
-                                use for routing resources.
-                              minLength: 1
-                              type: string
-                          type: object
-                        type:
-                          default: ingress
-                          description: Type selects the routing API (Ingress or Gateway
-                            API) used by catalog templates.
-                          enum:
-                          - ingress
-                          - gateway
-                          type: string
-                      type: object
-                      x-kubernetes-validations:
-                      - message: networking.gateway is required when type is gateway
-                        rule: '!has(self.type) || self.type != ''gateway'' || has(self.gateway)'
-                    services:
-                      description: Services configures the platform services deployed
-                        on this cluster.
-                      x-kubernetes-preserve-unknown-fields: true
-                    ssoOrg:
-                      description: SSOOrg is the single sign-on organization identifier
-                        for access control.
-                      minLength: 1
-                      type: string
-                    ssoTeam:
-                      description: SSOTeam is the single sign-on team identifier within
-                        the organization.
-                      minLength: 1
-                      type: string
-                    stage:
-                      default: dev
-                      description: Stage is the deployment environment stage (e.g.,
-                        dev, staging, prod).
-                      minLength: 1
-                      type: string
-                    terraform:
-                      description: Terraform configures infrastructure provisioning
-                        for the cluster.
-                      properties:
-                        dns:
-                          description: DNS configures the DNS settings for the infrastructure
-                            provider.
-                          properties:
-                            email:
-                              description: Email is the administrator contact email
-                                for DNS records.
-                              format: email
-                              type: string
-                            name:
-                              description: Name is the managed DNS zone or domain
-                                name.
-                              format: hostname
-                              type: string
-                          required:
-                          - email
-                          - name
-                          type: object
-                        kubernetesType:
-                          default: ske
-                          description: KubernetesType specifies the managed Kubernetes
-                            offering (e.g., ske, edge, cce).
-                          enum:
-                          - edge
-                          - ske
-                          - cce
-                          type: string
-                        kubernetesVersion:
-                          description: KubernetesVersion specifies the target Kubernetes
-                            version (e.g., 1.30 or 1.30.1).
-                          pattern: ^[0-9]\.[0-9]+(\.[0-9]+)?$
-                          type: string
-                        projectId:
-                          description: ProjectID is the cloud provider project or
-                            tenant identifier.
-                          minLength: 1
-                          type: string
-                        provider:
-                          default: none
-                          description: Provider specifies the infrastructure provider
-                            to use for cluster provisioning.
-                          enum:
-                          - none
-                          - stackit
-                          - t-cloud-public
-                          type: string
-                      required:
-                      - provider
-                      type: object
-                      x-kubernetes-validations:
-                      - message: projectId, kubernetesVersion, and dns are required
-                          when terraform.provider is enabled
-                        rule: self.provider == 'none' || (has(self.projectId) && has(self.kubernetesVersion)
-                          && has(self.dns))
-                      - message: stackit supports kubernetesType ske or edge
-                        rule: self.provider != 'stackit' || self.kubernetesType in
-                          ['ske', 'edge']
-                      - message: t-cloud-public supports kubernetesType cce
-                        rule: self.provider != 't-cloud-public' || self.kubernetesType
-                          == 'cce'
-                    type:
-                      default: hub
-                      description: Type specifies whether this cluster is a hub or
-                        spoke cluster.
-                      enum:
-                      - hub
-                      - spoke
-                      type: string
-                  required:
-                  - dnsName
-                  - name
-                  - services
-                  type: object
-                type: array
-                x-kubernetes-list-map-keys:
-                - name
-                x-kubernetes-list-type: map
               gitops:
                 description: GitOps defines the GitOps engine and repository tracking
                   configuration.
@@ -228,6 +61,8 @@ spec:
                         - auto-rotator
                         - external-secrets
                         type: string
+                    required:
+                    - provider
                     type: object
                   engine:
                     default: argocd
@@ -375,14 +210,336 @@ spec:
                 required:
                 - repo
                 type: object
+              hub:
+                description: Hub defines the configuration for the single hub cluster.
+                properties:
+                  catalogs:
+                    description: Catalogs specifies additional catalog references
+                      available to this cluster.
+                    items:
+                      type: string
+                    type: array
+                  dnsName:
+                    description: DNSName is the primary domain name for the cluster.
+                    format: hostname
+                    type: string
+                  name:
+                    description: Name is the unique identifier for the cluster.
+                    minLength: 1
+                    type: string
+                  networking:
+                    description: Networking configures routing settings consumed by
+                      catalog templates.
+                    properties:
+                      gateway:
+                        description: Gateway configures global Gateway settings.
+                        properties:
+                          name:
+                            description: Name of the parent Gateway.
+                            minLength: 1
+                            type: string
+                          namespace:
+                            description: Namespace of the parent Gateway.
+                            minLength: 1
+                            type: string
+                          sectionName:
+                            description: Optional listener name on the parent Gateway.
+                            minLength: 1
+                            type: string
+                        required:
+                        - name
+                        - namespace
+                        type: object
+                      ingress:
+                        description: Ingress configures global Ingress settings.
+                        properties:
+                          className:
+                            default: traefik
+                            description: ClassName is the Ingress class name to use
+                              for routing resources.
+                            minLength: 1
+                            type: string
+                        type: object
+                      type:
+                        default: ingress
+                        description: Type selects the routing API (Ingress or Gateway
+                          API) used by catalog templates.
+                        enum:
+                        - ingress
+                        - gateway
+                        type: string
+                    type: object
+                    x-kubernetes-validations:
+                    - message: networking.gateway is required when type is gateway
+                      rule: '!has(self.type) || self.type != ''gateway'' || has(self.gateway)'
+                  services:
+                    description: Services configures the platform services deployed
+                      on this cluster.
+                    x-kubernetes-preserve-unknown-fields: true
+                  ssoOrg:
+                    description: SSOOrg is the single sign-on organization identifier
+                      for access control.
+                    minLength: 1
+                    type: string
+                  ssoTeam:
+                    description: SSOTeam is the single sign-on team identifier within
+                      the organization.
+                    minLength: 1
+                    type: string
+                  stage:
+                    default: dev
+                    description: Stage is the deployment environment stage (e.g.,
+                      dev, staging, prod).
+                    minLength: 1
+                    type: string
+                  terraform:
+                    description: Terraform configures infrastructure provisioning
+                      for the cluster.
+                    properties:
+                      dns:
+                        description: DNS configures the DNS settings for the infrastructure
+                          provider.
+                        properties:
+                          email:
+                            description: Email is the administrator contact email
+                              for DNS records.
+                            format: email
+                            type: string
+                          name:
+                            description: Name is the managed DNS zone or domain name.
+                            format: hostname
+                            type: string
+                        required:
+                        - email
+                        - name
+                        type: object
+                      kubernetesType:
+                        default: ske
+                        description: KubernetesType specifies the managed Kubernetes
+                          offering (e.g., ske, edge, cce).
+                        enum:
+                        - edge
+                        - ske
+                        - cce
+                        type: string
+                      kubernetesVersion:
+                        description: KubernetesVersion specifies the target Kubernetes
+                          version (e.g., 1.30 or 1.30.1).
+                        pattern: ^[0-9]\.[0-9]+(\.[0-9]+)?$
+                        type: string
+                      projectId:
+                        description: ProjectID is the cloud provider project or tenant
+                          identifier.
+                        minLength: 1
+                        type: string
+                      provider:
+                        default: none
+                        description: Provider specifies the infrastructure provider
+                          to use for cluster provisioning.
+                        enum:
+                        - none
+                        - stackit
+                        - t-cloud-public
+                        type: string
+                    required:
+                    - provider
+                    type: object
+                    x-kubernetes-validations:
+                    - message: projectId, kubernetesVersion, and dns are required
+                        when terraform.provider is enabled
+                      rule: self.provider == 'none' || (has(self.projectId) && has(self.kubernetesVersion)
+                        && has(self.dns))
+                    - message: stackit supports kubernetesType ske or edge
+                      rule: self.provider != 'stackit' || self.kubernetesType in ['ske',
+                        'edge']
+                    - message: t-cloud-public supports kubernetesType cce
+                      rule: self.provider != 't-cloud-public' || self.kubernetesType
+                        == 'cce'
+                required:
+                - dnsName
+                - name
+                - services
+                type: object
+              spokes:
+                description: Spokes defines the list of spoke Kubernetes clusters
+                  managed from the hub.
+                items:
+                  description: SpokeCluster defines the configuration for a spoke
+                    Kubernetes cluster managed from the hub.
+                  properties:
+                    catalogs:
+                      description: Catalogs specifies additional catalog references
+                        available to this cluster.
+                      items:
+                        type: string
+                      type: array
+                    dnsName:
+                      description: DNSName is the primary domain name for the cluster.
+                      format: hostname
+                      type: string
+                    gitopsOverrides:
+                      description: GitOpsOverrides allows overriding selected top-level
+                        GitOps settings for this spoke cluster.
+                      properties:
+                        path:
+                          description: Path overrides the repository subdirectory
+                            path for this spoke cluster.
+                          type: string
+                        targetRevision:
+                          description: TargetRevision overrides the Git branch, tag,
+                            or commit tracked for this spoke cluster.
+                          minLength: 1
+                          type: string
+                      type: object
+                    name:
+                      description: Name is the unique identifier for the cluster.
+                      minLength: 1
+                      type: string
+                    networking:
+                      description: Networking configures routing settings consumed
+                        by catalog templates.
+                      properties:
+                        gateway:
+                          description: Gateway configures global Gateway settings.
+                          properties:
+                            name:
+                              description: Name of the parent Gateway.
+                              minLength: 1
+                              type: string
+                            namespace:
+                              description: Namespace of the parent Gateway.
+                              minLength: 1
+                              type: string
+                            sectionName:
+                              description: Optional listener name on the parent Gateway.
+                              minLength: 1
+                              type: string
+                          required:
+                          - name
+                          - namespace
+                          type: object
+                        ingress:
+                          description: Ingress configures global Ingress settings.
+                          properties:
+                            className:
+                              default: traefik
+                              description: ClassName is the Ingress class name to
+                                use for routing resources.
+                              minLength: 1
+                              type: string
+                          type: object
+                        type:
+                          default: ingress
+                          description: Type selects the routing API (Ingress or Gateway
+                            API) used by catalog templates.
+                          enum:
+                          - ingress
+                          - gateway
+                          type: string
+                      type: object
+                      x-kubernetes-validations:
+                      - message: networking.gateway is required when type is gateway
+                        rule: '!has(self.type) || self.type != ''gateway'' || has(self.gateway)'
+                    services:
+                      description: Services configures the platform services deployed
+                        on this cluster.
+                      x-kubernetes-preserve-unknown-fields: true
+                    ssoOrg:
+                      description: SSOOrg is the single sign-on organization identifier
+                        for access control.
+                      minLength: 1
+                      type: string
+                    ssoTeam:
+                      description: SSOTeam is the single sign-on team identifier within
+                        the organization.
+                      minLength: 1
+                      type: string
+                    stage:
+                      default: dev
+                      description: Stage is the deployment environment stage (e.g.,
+                        dev, staging, prod).
+                      minLength: 1
+                      type: string
+                    terraform:
+                      description: Terraform configures infrastructure provisioning
+                        for the cluster.
+                      properties:
+                        dns:
+                          description: DNS configures the DNS settings for the infrastructure
+                            provider.
+                          properties:
+                            email:
+                              description: Email is the administrator contact email
+                                for DNS records.
+                              format: email
+                              type: string
+                            name:
+                              description: Name is the managed DNS zone or domain
+                                name.
+                              format: hostname
+                              type: string
+                          required:
+                          - email
+                          - name
+                          type: object
+                        kubernetesType:
+                          default: ske
+                          description: KubernetesType specifies the managed Kubernetes
+                            offering (e.g., ske, edge, cce).
+                          enum:
+                          - edge
+                          - ske
+                          - cce
+                          type: string
+                        kubernetesVersion:
+                          description: KubernetesVersion specifies the target Kubernetes
+                            version (e.g., 1.30 or 1.30.1).
+                          pattern: ^[0-9]\.[0-9]+(\.[0-9]+)?$
+                          type: string
+                        projectId:
+                          description: ProjectID is the cloud provider project or
+                            tenant identifier.
+                          minLength: 1
+                          type: string
+                        provider:
+                          default: none
+                          description: Provider specifies the infrastructure provider
+                            to use for cluster provisioning.
+                          enum:
+                          - none
+                          - stackit
+                          - t-cloud-public
+                          type: string
+                      required:
+                      - provider
+                      type: object
+                      x-kubernetes-validations:
+                      - message: projectId, kubernetesVersion, and dns are required
+                          when terraform.provider is enabled
+                        rule: self.provider == 'none' || (has(self.projectId) && has(self.kubernetesVersion)
+                          && has(self.dns))
+                      - message: stackit supports kubernetesType ske or edge
+                        rule: self.provider != 'stackit' || self.kubernetesType in
+                          ['ske', 'edge']
+                      - message: t-cloud-public supports kubernetesType cce
+                        rule: self.provider != 't-cloud-public' || self.kubernetesType
+                          == 'cce'
+                  required:
+                  - dnsName
+                  - name
+                  - services
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
             required:
-            - clusters
             - gitops
+            - hub
             type: object
             x-kubernetes-validations:
-            - message: exactly one cluster must be of type hub
-              rule: self.clusters.size() == 0 || self.clusters.filter(c, c.type ==
-                'hub').size() == 1
+            - message: spoke cluster names must not duplicate the hub cluster name
+              rule: '!has(self.spokes) || self.spokes.all(s, s.name != self.hub.name)'
         required:
         - spec
         type: object

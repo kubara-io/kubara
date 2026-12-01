@@ -93,17 +93,14 @@ func decodePlatformSetup(data []byte) (*Config, error) {
 	if err := result.Into(&doc); err != nil {
 		return nil, fmt.Errorf("validate PlatformSetup %q: %w", object.Name(), err)
 	}
-	normalizeDisabledTerraform(&doc.Spec)
-	normalizeNetworking(&doc.Spec)
-	normalizeGitOps(&doc.Spec)
-	if err := validateNetworking(&doc.Spec); err != nil {
-		return nil, fmt.Errorf("validate networking: %w", err)
+	if err := finalizePlatformSetupConfig(&doc.Spec); err != nil {
+		return nil, err
 	}
 	return &doc.Spec, nil
 }
 
 // ValidatePlatformSetupTransition validates a proposed CR against its
-// previous GitOps version and returns the normalized proposed configuration.
+// previous GitOps version and returns the finalized proposed configuration.
 func ValidatePlatformSetupTransition(ctx context.Context, oldData, proposedData []byte) (*Config, error) {
 	oldObject, err := manifest.DecodeOneBytes(oldData)
 	if err != nil {
@@ -127,17 +124,40 @@ func ValidatePlatformSetupTransition(ctx context.Context, oldData, proposedData 
 			err,
 		)
 	}
-	normalizeDisabledTerraform(&doc.Spec)
-	normalizeNetworking(&doc.Spec)
-	normalizeGitOps(&doc.Spec)
-	if err := validateNetworking(&doc.Spec); err != nil {
-		return nil, fmt.Errorf("validate networking: %w", err)
+	if err := finalizePlatformSetupConfig(&doc.Spec); err != nil {
+		return nil, err
 	}
 	return &doc.Spec, nil
 }
 
-func normalizeGitOps(cfg *Config) {
-	if cfg.GitOps == nil {
+func finalizePlatformSetupConfig(cfg *Config) error {
+	deriveClusterTypes(cfg)
+	applyConfigDefaults(cfg)
+	populateDeprecatedFields(cfg)
+	if err := validateNetworking(cfg); err != nil {
+		return fmt.Errorf("validate networking: %w", err)
+	}
+	return nil
+}
+
+func deriveClusterTypes(cfg *Config) {
+	if cfg == nil {
+		return
+	}
+	cfg.Hub.Type = Hub
+	for i := range cfg.Spokes {
+		cfg.Spokes[i].Type = Spoke
+	}
+}
+
+func applyConfigDefaults(cfg *Config) {
+	applyDisabledTerraformDefaults(cfg)
+	applyGitOpsDefaults(cfg)
+	applyNetworkingDefaults(cfg)
+}
+
+func applyGitOpsDefaults(cfg *Config) {
+	if cfg == nil || cfg.GitOps == nil {
 		return
 	}
 	if cfg.GitOps.Engine == "" {
@@ -146,39 +166,24 @@ func normalizeGitOps(cfg *Config) {
 	if cfg.GitOps.SelfManaged == "" {
 		cfg.GitOps.SelfManaged = GitOpsSelfManagedEnabled
 	}
-	// Populate cluster.ArgoCD in memory for catalog template compatibility on hub clusters
-	for i := range cfg.Clusters {
-		if cfg.Clusters[i].Type == Hub || cfg.Clusters[i].Type == "" {
-			cfg.Clusters[i].ArgoCD = &ArgoCD{
-				SelfManaged:    cfg.GitOps.SelfManaged,
-				Repo:           cfg.GitOps.Repo,
-				HelmRepo:       cfg.GitOps.HelmRepo,
-				ClusterSecrets: cfg.GitOps.ClusterSecrets,
-			}
-		}
-	}
 }
 
-func normalizeNetworking(cfg *Config) {
-	for i := range cfg.Clusters {
-		cluster := &cfg.Clusters[i]
+func applyNetworkingDefaults(cfg *Config) {
+	for cluster := range cfg.AllClusters() {
 		if cluster.Networking.Type == "" {
 			cluster.Networking.Type = NetworkingIngress
 		}
 		if cluster.Networking.Type == NetworkingIngress && cluster.Networking.Ingress == nil {
 			cluster.Networking.Ingress = &IngressNetworking{ClassName: "traefik"}
 		}
-		if cluster.Networking.Ingress != nil {
-			if cluster.Networking.Ingress.ClassName == "" {
-				cluster.Networking.Ingress.ClassName = "traefik"
-			}
-			cluster.IngressClassName = cluster.Networking.Ingress.ClassName
+		if cluster.Networking.Ingress != nil && cluster.Networking.Ingress.ClassName == "" {
+			cluster.Networking.Ingress.ClassName = "traefik"
 		}
 	}
 }
 
 func validateNetworking(cfg *Config) error {
-	for _, cluster := range cfg.Clusters {
+	for cluster := range cfg.AllClusters() {
 		networking := cluster.Networking
 		if networking.Type == NetworkingGateway && networking.Gateway == nil {
 			return fmt.Errorf("cluster %q: networking.gateway is required when networking.type is gateway", cluster.Name)

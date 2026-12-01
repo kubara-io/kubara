@@ -187,14 +187,6 @@ func TestGenerateCmd(t *testing.T) {
 					KubernetesVersion: "1.34.0",
 					DNS:               config.DNS{Name: "example.com", Email: "admin@example.com"},
 				},
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-							Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-						},
-					},
-				},
 				Services: service.Services{},
 			},
 			validate: func(t *testing.T, tempDir string) {
@@ -250,20 +242,6 @@ func TestGenerateCmd(t *testing.T) {
 						DNS: config.DNS{
 							Name:  "example.com",
 							Email: "admin@example.com",
-						},
-					},
-					ArgoCD: &config.ArgoCD{
-						Repo: config.RepoProto{
-							Git: &config.RepoType{
-								Configs: config.Repository{
-									URL:            "https://github.com/example/configs",
-									TargetRevision: "main",
-								},
-								Components: config.Repository{
-									URL:            "https://github.com/example/components",
-									TargetRevision: "main",
-								},
-							},
 						},
 					},
 					Services: service.Services{},
@@ -325,14 +303,6 @@ func TestGenerateCmd_MissingProviderFailsForTerraform(t *testing.T) {
 			KubernetesVersion: "1.28.0",
 			DNS:               config.DNS{Name: "example.com", Email: "admin@example.com"},
 		},
-		ArgoCD: &config.ArgoCD{
-			Repo: config.RepoProto{
-				Git: &config.RepoType{
-					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-				},
-			},
-		},
 		Services: service.Services{},
 	})
 
@@ -363,14 +333,6 @@ func TestGenerateCmd_MissingProviderUsesAllByDefault(t *testing.T) {
 			KubernetesVersion: "1.28.0",
 			DNS:               config.DNS{Name: "example.com", Email: "admin@example.com"},
 		},
-		ArgoCD: &config.ArgoCD{
-			Repo: config.RepoProto{
-				Git: &config.RepoType{
-					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-				},
-			},
-		},
 		Services: service.Services{},
 	})
 
@@ -396,14 +358,6 @@ func TestGenerateCmd_MissingTerraformUsesAllByDefault(t *testing.T) {
 		Type:     "hub",
 		DNSName:  "test.example.com",
 		Catalogs: []string{helperCatalogPath},
-		ArgoCD: &config.ArgoCD{
-			Repo: config.RepoProto{
-				Git: &config.RepoType{
-					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-				},
-			},
-		},
 		Services: service.Services{},
 	})
 
@@ -438,14 +392,6 @@ func TestGenerateCmd_TerraformProviderNoneUsesAllByDefault(t *testing.T) {
 		Terraform: &config.Terraform{
 			Provider: config.TerraformProviderNone,
 		},
-		ArgoCD: &config.ArgoCD{
-			Repo: config.RepoProto{
-				Git: &config.RepoType{
-					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-				},
-			},
-		},
 		Services: service.Services{},
 	})
 
@@ -464,18 +410,10 @@ func TestGenerateCmd_MissingTerraformFailsForTerraform(t *testing.T) {
 	tempDir := t.TempDir()
 
 	configPath := testutil.CreateTestConfig(t, tempDir, config.Cluster{
-		Name:    "missing-terraform-cluster",
-		Stage:   "dev",
-		Type:    "hub",
-		DNSName: "test.example.com",
-		ArgoCD: &config.ArgoCD{
-			Repo: config.RepoProto{
-				Git: &config.RepoType{
-					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-				},
-			},
-		},
+		Name:     "missing-terraform-cluster",
+		Stage:    "dev",
+		Type:     "hub",
+		DNSName:  "test.example.com",
 		Services: testutil.CreateTestServices(),
 	})
 
@@ -498,18 +436,10 @@ func TestDisabledServicesDontGetWritten(t *testing.T) {
 	services[serviceName] = certManager
 
 	configPath := testutil.CreateTestConfig(t, tempDir, config.Cluster{
-		Name:    "missing-terraform-cluster",
-		Stage:   "dev",
-		Type:    "hub",
-		DNSName: "test.example.com",
-		ArgoCD: &config.ArgoCD{
-			Repo: config.RepoProto{
-				Git: &config.RepoType{
-					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-				},
-			},
-		},
+		Name:     "missing-terraform-cluster",
+		Stage:    "dev",
+		Type:     "hub",
+		DNSName:  "test.example.com",
 		Services: services,
 	})
 	//dummy values
@@ -551,14 +481,6 @@ spec:
 		Type:     "hub",
 		DNSName:  "test.example.com",
 		Catalogs: []string{incompatibleCatalogPath},
-		ArgoCD: &config.ArgoCD{
-			Repo: config.RepoProto{
-				Git: &config.RepoType{
-					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-				},
-			},
-		},
 		Services: service.Services{},
 	})
 
@@ -587,14 +509,6 @@ spec:
 		Type:     "hub",
 		DNSName:  "test.example.com",
 		Catalogs: []string{incompatibleCatalogPath},
-		ArgoCD: &config.ArgoCD{
-			Repo: config.RepoProto{
-				Git: &config.RepoType{
-					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-				},
-			},
-		},
 		Services: service.Services{},
 	})
 
@@ -603,6 +517,70 @@ spec:
 	err := app.Run(context.Background(), args)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `invalid Catalog.yaml: unsupported apiVersion "kubara.io/v1alpha2" (supported versions: kubara.io/v1alpha1); please use a compatible catalog or a kubara CLI version that supports this API version`)
+}
+
+func TestGenerateCmd_MigratesV1Alpha6HubAndSpokeAndGenerates(t *testing.T) {
+	tempDir := t.TempDir()
+	helperCatalogPath := createHelperCatalog(t, tempDir)
+	configPath := filepath.Join(tempDir, "config.yaml")
+
+	v1alpha6YAML := `version: v1alpha6
+clusters:
+  - name: hub-cluster
+    type: hub
+    stage: prod
+    dnsName: hub.example.com
+    catalogs:
+      - ` + helperCatalogPath + `
+    argocd:
+      selfManaged: enabled
+      repo:
+        git:
+          configs:
+            url: "https://github.com/example/configs.git"
+            targetRevision: main
+          components:
+            url: "https://github.com/example/components.git"
+            targetRevision: main
+    services:
+      cert-manager:
+        status: enabled
+  - name: spoke-cluster
+    type: spoke
+    stage: staging
+    dnsName: spoke.example.com
+    catalogs:
+      - ` + helperCatalogPath + `
+    services:
+      cert-manager:
+        status: enabled
+`
+	require.NoError(t, os.WriteFile(configPath, []byte(v1alpha6YAML), 0o600))
+	testutil.CreateDefaultGenerateTestEnv(t, tempDir)
+
+	app := CreateTestApp(NewGenerateCmd())
+	err := app.Run(context.Background(), []string{
+		"kubara",
+		"--config-file", configPath,
+		"--work-dir", tempDir,
+		"generate",
+	})
+	require.NoError(t, err)
+
+	// Verify config.yaml was migrated to the new hub/spokes/gitops PlatformSetup schema
+	migratedBytes, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	migrated := string(migratedBytes)
+	assert.Contains(t, migrated, "apiVersion: kubara.io/v1alpha7")
+	assert.Contains(t, migrated, "kind: PlatformSetup")
+	assert.Contains(t, migrated, "gitops:")
+	assert.Contains(t, migrated, "hub:")
+	assert.Contains(t, migrated, "spokes:")
+	assert.NotContains(t, migrated, "clusters:")
+	assert.NotContains(t, migrated, "argocd:")
+
+	// Verify artifacts were generated
+	assert.FileExists(t, filepath.Join(tempDir, "platform-components", "helpers", "readme.txt"))
 }
 
 // Helper function

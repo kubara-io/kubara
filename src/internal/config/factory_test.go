@@ -13,22 +13,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNewDefaultClusterWithCatalog(t *testing.T) {
+func TestNewDefaultConfigWithCatalog(t *testing.T) {
 	tempDir := t.TempDir()
 
-	t.Run("creates normal cluster scaffolding with default placeholders", func(t *testing.T) {
-		got, err := NewDefaultClusterWithCatalog(tempDir, testCatalogLoadOptions())
+	t.Run("creates normal config scaffolding with default placeholders", func(t *testing.T) {
+		got, err := NewDefaultConfigWithCatalog(tempDir, testCatalogLoadOptions())
 		require.NoError(t, err)
 
-		assert.Equal(t, "<cluster-name>", got.Name)
-		assert.Equal(t, "<stage>", got.Stage)
-		assert.Equal(t, Hub, got.Type)
-		assert.Equal(t, "<subdomain.my-domain.com>", got.DNSName)
-		assert.Equal(t, "https://git.example.com/platform/repo.git", got.ArgoCD.Repo.Git.Configs.URL)
-		assert.Equal(t, GitAuthModeHTTPS, got.ArgoCD.Repo.AuthMode)
-		assert.Equal(t, ClusterSecretsProviderAutoRotator, got.ArgoCD.ClusterSecrets.Provider)
-		assert.Equal(t, testClusterCatalogs(), got.Catalogs)
-		assert.Equal(t, service.StatusEnabled, got.Services["cert-manager"].Status)
+		assert.Equal(t, "<cluster-name>", got.Hub.Name)
+		assert.Equal(t, "<stage>", got.Hub.Stage)
+		assert.Equal(t, Hub, got.Hub.Type)
+		assert.Equal(t, "<subdomain.my-domain.com>", got.Hub.DNSName)
+		require.NotNil(t, got.GitOps)
+		assert.Equal(t, GitOpsEngineArgoCD, got.GitOps.Engine)
+		assert.Equal(t, GitOpsSelfManagedEnabled, got.GitOps.SelfManaged)
+		assert.Equal(t, "https://git.example.com/platform/repo.git", got.GitOps.Repo.Git.Configs.URL)
+		assert.Equal(t, GitAuthModeHTTPS, got.GitOps.Repo.AuthMode)
+		assert.Equal(t, ClusterSecretsProviderAutoRotator, got.GitOps.ClusterSecrets.Provider)
+		assert.Equal(t, testClusterCatalogs(), got.Hub.Catalogs)
+		assert.Equal(t, service.StatusEnabled, got.Hub.Services["cert-manager"].Status)
 	})
 }
 
@@ -104,7 +107,6 @@ func TestCreateSpokeScaffolding_DefaultsToGeneralCatalog(t *testing.T) {
 	cluster := CreateSpokeScaffolding("spoke-a", catalog.LoadOptions{})
 
 	assert.Equal(t, []string{catalog.DefaultGeneralCatalog}, cluster.Catalogs)
-	assert.Nil(t, cluster.ArgoCD)
 	assert.Equal(t, ClusterNetworking{
 		Type: NetworkingIngress,
 		Ingress: &IngressNetworking{
@@ -117,5 +119,4 @@ func TestCreateSpokeScaffolding_PersistsExplicitCatalogs(t *testing.T) {
 	cluster := CreateSpokeScaffolding("spoke-a", testCatalogLoadOptions())
 
 	assert.Equal(t, testClusterCatalogs(), cluster.Catalogs)
-	assert.Nil(t, cluster.ArgoCD)
 }

@@ -28,7 +28,7 @@ kubara cluster add spoke-1
 
 To assign custom or ordered catalogs, pass `--catalog /path/to/catalog` (repeat `--catalog` for multiple catalogs). Without `--catalog`, kubara assigns its default general catalog.
 
-Spoke cluster entries are added with `type: spoke`. They do not contain an `argocd` section because GitOps reconciliation is centrally coordinated from the hub cluster.
+Spoke cluster entries are added under top-level `spokes`. They do not specify a `type` or `argocd` section because their role is derived from `spokes` and GitOps reconciliation is centrally coordinated via top-level `gitops` on the hub cluster. If a spoke needs to track a different Git branch or repository path, configure an optional `gitopsOverrides` block on that spoke entry.
 
 ### Optional: Ingress annotation overrides
 
