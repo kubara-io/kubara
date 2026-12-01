@@ -44,9 +44,9 @@ func (sm *SecretManager) CreateHubSecrets(ctx context.Context, o *Options) error
 		return fmt.Errorf("create image pull secret: %w", err)
 	}
 	secrets := []*corev1.Secret{
-		sm.createGitRepositorySecret(o.ClusterConfig, o.Credentials),
+		sm.createGitRepositorySecret(o.ClusterConfig, o.GitOps, o.Credentials),
 		imagePullSecret,
-		sm.createHelmRepositorySecret(o.ClusterConfig, o.Credentials),
+		sm.createHelmRepositorySecret(o.ClusterConfig, o.GitOps, o.Credentials),
 	}
 
 	for _, secret := range secrets {
@@ -91,14 +91,14 @@ func (sm *SecretManager) CreateHubSecrets(ctx context.Context, o *Options) error
 }
 
 // createGitRepositorySecret creates the ArgoCD git repository secret
-func (sm *SecretManager) createGitRepositorySecret(cluster *config.Cluster, creds *Credentials) *corev1.Secret {
-	if cluster == nil || cluster.ArgoCD == nil {
+func (sm *SecretManager) createGitRepositorySecret(cluster *config.Cluster, gitops *config.GitOps, creds *Credentials) *corev1.Secret {
+	if cluster == nil || gitops == nil {
 		return nil
 	}
 
 	gitURL := ""
-	if cluster.ArgoCD != nil && cluster.ArgoCD.Repo.Git != nil {
-		gitURL = cluster.ArgoCD.Repo.Git.Configs.URL
+	if gitops.Repo.Git != nil {
+		gitURL = gitops.Repo.Git.Configs.URL
 	}
 	projectName := fmt.Sprintf("%s-%s", cluster.Name, cluster.Stage)
 
@@ -184,11 +184,11 @@ func (sm *SecretManager) createImagePullSecret(creds *Credentials, namespace str
 }
 
 // createHelmRepositorySecret creates the Helm repository secret
-func (sm *SecretManager) createHelmRepositorySecret(cluster *config.Cluster, creds *Credentials) *corev1.Secret {
-	if cluster == nil || cluster.ArgoCD == nil || cluster.ArgoCD.HelmRepo == nil || strings.TrimSpace(cluster.ArgoCD.HelmRepo.URL) == "" {
+func (sm *SecretManager) createHelmRepositorySecret(cluster *config.Cluster, gitops *config.GitOps, creds *Credentials) *corev1.Secret {
+	if cluster == nil || gitops == nil || gitops.HelmRepo == nil || strings.TrimSpace(gitops.HelmRepo.URL) == "" {
 		return nil
 	}
-	helmRepoURL := utils.NormalizeHelmRepoURL(cluster.ArgoCD.HelmRepo.URL)
+	helmRepoURL := utils.NormalizeHelmRepoURL(gitops.HelmRepo.URL)
 	stringData := map[string]string{
 		"url":      helmRepoURL,
 		"name":     "helm-chart-repository",
@@ -201,7 +201,7 @@ func (sm *SecretManager) createHelmRepositorySecret(cluster *config.Cluster, cre
 		stringData["username"] = creds.HelmRepoUsername
 		stringData["password"] = creds.HelmRepoPassword
 	}
-	if utils.IsOCIHelmRepoURL(cluster.ArgoCD.HelmRepo.URL) {
+	if utils.IsOCIHelmRepoURL(gitops.HelmRepo.URL) {
 		stringData["enableOCI"] = "true"
 	}
 

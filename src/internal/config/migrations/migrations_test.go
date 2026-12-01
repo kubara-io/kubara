@@ -398,9 +398,87 @@ func TestMigrateV1Alpha6Config(t *testing.T) {
 	assert.NotNil(t, gitops["helmRepo"])
 	assert.Equal(t, map[string]any{"provider": "auto-rotator"}, gitops["clusterSecrets"])
 
-	clusters := config["clusters"].([]any)
-	for _, item := range clusters {
-		cluster := item.(map[string]any)
-		assert.NotContains(t, cluster, "argocd")
+	assert.NotContains(t, config, "clusters")
+
+	hub, ok := config["hub"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "hub-cluster", hub["name"])
+	assert.NotContains(t, hub, "argocd")
+	assert.NotContains(t, hub, "type")
+
+	spokes, ok := config["spokes"].([]any)
+	require.True(t, ok)
+	require.Len(t, spokes, 1)
+	spoke := spokes[0].(map[string]any)
+	assert.Equal(t, "spoke-cluster", spoke["name"])
+	assert.NotContains(t, spoke, "argocd")
+	assert.NotContains(t, spoke, "type")
+}
+
+func TestMigrateV1Alpha6ConfigErrors(t *testing.T) {
+	tests := []struct {
+		name    string
+		config  map[string]any
+		wantErr string
+	}{
+		{
+			name: "no clusters",
+			config: map[string]any{
+				"version": ConfigVersionV1Alpha6,
+			},
+			wantErr: "no clusters found",
+		},
+		{
+			name: "no hub cluster",
+			config: map[string]any{
+				"version": ConfigVersionV1Alpha6,
+				"clusters": []any{
+					map[string]any{
+						"name": "spoke-only",
+						"type": "spoke",
+					},
+				},
+			},
+			wantErr: "no hub cluster found",
+		},
+		{
+			name: "multiple hub clusters",
+			config: map[string]any{
+				"version": ConfigVersionV1Alpha6,
+				"clusters": []any{
+					map[string]any{"name": "hub-1", "type": "hub"},
+					map[string]any{"name": "hub-2", "type": "hub"},
+				},
+			},
+			wantErr: "multiple hub clusters found",
+		},
+		{
+			name: "invalid cluster type",
+			config: map[string]any{
+				"version": ConfigVersionV1Alpha6,
+				"clusters": []any{
+					map[string]any{"name": "weird", "type": "edge"},
+				},
+			},
+			wantErr: "invalid type",
+		},
+		{
+			name: "hub without argocd",
+			config: map[string]any{
+				"version": ConfigVersionV1Alpha6,
+				"clusters": []any{
+					map[string]any{"name": "hub-1", "type": "hub"},
+				},
+			},
+			wantErr: "no argocd configuration found on hub cluster",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := migrateV1Alpha6Config(tt.config)
+			require.Error(t, err)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
 	}
 }

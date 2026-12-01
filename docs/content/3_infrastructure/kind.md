@@ -109,7 +109,7 @@ kubara loads your `config.yaml`, finds the selected cluster, and applies the loc
 
 The local profile does all of the following:
 
-- Forces `type: hub`
+- Targets the `hub` cluster configuration
 - Sets `dnsName` to the generated `traefik.me` host
 - Sets `ssoOrg` and `ssoTeam` to `local`
 - Forces `networking.type: ingress` and `networking.ingress.className: traefik`

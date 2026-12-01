@@ -8,31 +8,67 @@ import (
 
 // migrateV1Alpha6Config migrates v1alpha6 configurations to the v1alpha7 schema.
 // It moves clusters[].argocd from the hub cluster to a top-level gitops configuration,
-// setting gitops.engine = "argocd", copying selfManaged, repo, and helmRepo,
-// and removing the argocd key from all clusters.
+// promotes the hub cluster to top-level hub, moves spoke clusters to top-level spokes,
+// removes the argocd and type keys from all clusters, and removes the clusters key.
 func migrateV1Alpha6Config(config map[string]any) error {
 	log.Info().Msg("migrating config from v1alpha6 format to v1alpha7")
 
-	clusters, _ := config["clusters"].([]any)
-
-	// If gitops is not already set, find argocd from the hub cluster.
-	if _, hasGitOps := config["gitops"]; !hasGitOps {
-		var hubArgoCD map[string]any
-		for _, item := range clusters {
-			cluster, ok := item.(map[string]any)
-			if !ok {
-				continue
+	clustersRaw, hasClusters := config["clusters"]
+	if !hasClusters {
+		if _, hasHub := config["hub"]; hasHub {
+			if hub, ok := config["hub"].(map[string]any); ok {
+				delete(hub, "argocd")
+				delete(hub, "type")
 			}
-			clusterType, _ := cluster["type"].(string)
-			if clusterType == "hub" || clusterType == "" {
-				if argoCD, ok := cluster["argocd"].(map[string]any); ok {
-					hubArgoCD = argoCD
-					break
+			if spokes, ok := config["spokes"].([]any); ok {
+				for _, item := range spokes {
+					if spoke, ok := item.(map[string]any); ok {
+						delete(spoke, "argocd")
+						delete(spoke, "type")
+					}
 				}
 			}
+			config["version"] = ConfigVersionV1Alpha7
+			return nil
 		}
+		return fmt.Errorf("no clusters found to migrate to hub and spokes")
+	}
 
-		if hubArgoCD == nil {
+	clusters, ok := clustersRaw.([]any)
+	if !ok || len(clusters) == 0 {
+		return fmt.Errorf("no clusters found to migrate to hub and spokes")
+	}
+
+	var hubCluster map[string]any
+	spokes := make([]any, 0, len(clusters)-1)
+
+	for i, item := range clusters {
+		cluster, ok := item.(map[string]any)
+		if !ok {
+			return fmt.Errorf("clusters[%d] must be an object", i)
+		}
+		clusterType, _ := cluster["type"].(string)
+		switch clusterType {
+		case "hub", "":
+			if hubCluster != nil {
+				return fmt.Errorf("multiple hub clusters found; exactly one hub cluster is required")
+			}
+			hubCluster = cluster
+		case "spoke":
+			spokes = append(spokes, cluster)
+		default:
+			return fmt.Errorf("%s has invalid type %q; expected \"hub\" or \"spoke\"", clusterLabel(cluster, i), clusterType)
+		}
+	}
+
+	if hubCluster == nil {
+		return fmt.Errorf("no hub cluster found; exactly one hub cluster is required")
+	}
+
+	// If gitops is not already set, migrate argocd from the hub cluster.
+	if _, hasGitOps := config["gitops"]; !hasGitOps {
+		hubArgoCD, ok := hubCluster["argocd"].(map[string]any)
+		if !ok || hubArgoCD == nil {
 			return fmt.Errorf("no argocd configuration found on hub cluster to migrate to top-level gitops")
 		}
 
@@ -54,14 +90,22 @@ func migrateV1Alpha6Config(config map[string]any) error {
 		config["gitops"] = gitops
 	}
 
-	// Remove argocd key from all clusters
-	for _, item := range clusters {
-		cluster, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		delete(cluster, "argocd")
+	// Remove argocd and type keys from hub and spokes
+	delete(hubCluster, "argocd")
+	delete(hubCluster, "type")
+	for _, item := range spokes {
+		spoke := item.(map[string]any)
+		delete(spoke, "argocd")
+		delete(spoke, "type")
 	}
+
+	config["hub"] = hubCluster
+	if len(spokes) > 0 {
+		config["spokes"] = spokes
+	} else {
+		delete(config, "spokes")
+	}
+	delete(config, "clusters")
 
 	config["version"] = ConfigVersionV1Alpha7
 	return nil
