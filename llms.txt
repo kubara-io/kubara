@@ -59,7 +59,7 @@
 
 ## Community
 - [Community & Support](https://docs.kubara.io/v0.18.0/8_community/community-n-support/index.md)
-- [Contributing](https://docs.kubara.io/v0.18.0/https://github.com/kubara-io/kubara/blob/main/CONTRIBUTING.md)
+- [Contributing](https://github.com/kubara-io/kubara/blob/main/CONTRIBUTING.md)
 - [Maintainers](https://docs.kubara.io/v0.18.0/8_community/maintainers/index.md)
 
 ## Reference
@@ -67,7 +67,7 @@
 - [Release Cycle & Updates](https://docs.kubara.io/v0.18.0/9_reference/release_cycle_and_updates/index.md)
 - [Known Issues](https://docs.kubara.io/v0.18.0/9_reference/known_issues/index.md)
 - [FAQ](https://docs.kubara.io/v0.18.0/9_reference/faq/index.md)
-- [Code of Conduct](https://docs.kubara.io/v0.18.0/https://github.com/kubara-io/kubara/blob/main/CODE_OF_CONDUCT.md)
-- [Security](https://docs.kubara.io/v0.18.0/https://github.com/kubara-io/kubara/blob/main/SECURITY.md)
-- [Docs License (CC BY 4.0)](https://docs.kubara.io/v0.18.0/https://github.com/kubara-io/kubara/blob/main/NOTICE.md#documentation-license)
-- [Software License (Apache 2.0)](https://docs.kubara.io/v0.18.0/https://github.com/kubara-io/kubara/blob/main/LICENSE)
+- [Code of Conduct](https://github.com/kubara-io/kubara/blob/main/CODE_OF_CONDUCT.md)
+- [Security](https://github.com/kubara-io/kubara/blob/main/SECURITY.md)
+- [Docs License (CC BY 4.0)](https://github.com/kubara-io/kubara/blob/main/NOTICE.md#documentation-license)
+- [Software License (Apache 2.0)](https://github.com/kubara-io/kubara/blob/main/LICENSE)
