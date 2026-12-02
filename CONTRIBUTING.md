@@ -6,7 +6,7 @@ Whether you're fixing bugs, improving documentation, or adding features - all co
 ## 🧑‍💻 Contributor vs. Maintainer
 
 * **Contributors**: Anyone submitting code, docs or ideas via Issues or Pull Requests.
-* **Maintainers**: Core team members with permission to review, approve, and merge contributions. Maintainers help enforce standards and ensure quality.
+* **Maintainers**: Members with permission to review, approve, and merge contributions. Maintainers help enforce standards and ensure quality.
 [Current Maintainers](https://docs.kubara.io/latest-stable/8_community/maintainers/)
 
 ## 🐛 Reporting Issues
@@ -27,7 +27,7 @@ If you open an issue, a template will guide you through the process.
 Before you begin working on a bug fix or implementing a new feature, please create an issue or feature request first (see above). 
 This allows us to briefly discuss the best approach to solving the problem and avoid duplicated efforts.
 
-For larger topics, such as fundamental or strategic decisions, we recommend discussing them in a contributor meeting or during the kubara Office Hours.
+For broader topics, such as fundamental or strategic decisions, we recommend discussing them in a [GitHub Issue](https://github.com/kubara-io/kubara/issues) or during the kubara Community Meeting.
 For significant technical decisions, please document the outcome using an Architecture Decision Record (ADR), see [ADR](https://docs.kubara.io/latest-stable/10_decisions/ADR/).
 For more information, please refer to our support documentation: [Support](https://docs.kubara.io/latest-stable/8_community/community-n-support/)
 
@@ -44,6 +44,8 @@ When changing AI workflow or guardrails:
 
 AI-assisted contributions follow the same quality bar as manual changes (focused diffs, relevant tests, and docs updates when behavior changes).
 All contributions, including AI-assisted ones, must be in English (code, comments, commit messages, PR descriptions, and issues).
+Keep AI-generated text—such as PR descriptions, issue texts, and review comments—concise and to the point, and avoid bloated explanations.
+We appreciate human-to-human communication: Some typos are much nicer to read than typical AI boilerplate and phrasing.
 
 ### Preparations: Pre-commit Hooks
 
@@ -194,11 +196,11 @@ The following points look at if the tool proposed contribute something novel to 
 - **Pain Point Resolution**: Addresses specific user needs
 - **Value Gains**: General improvement in workflows or capabilities
 - **Feature Uniqueness**: Provides capabilities not available in current stack
-- **User Demand**: Evidence of community/team need (issues, requests, surveys)
+- **User Demand**: Evidence of community/maintainer need (issues, requests, surveys)
 
 ### 3.2 Cost-Benefit Analysis (Weight: 10%)
 - **TCO Assessment**: Total cost of ownership is significantly lower than projected value
-- **Learning Curve**: Effort for the team to achieve proficiency
+- **Learning Curve**: Effort for the maintainers to achieve proficiency
 - **Support Requirements**: No specialized skills or external dependencies
 - **Scalability Impact**: Positive or neutral effect on system scalability
 
@@ -215,7 +217,7 @@ What is required in the propoasl and how does the review look like?
 - **Initial Screening**: Basic compliance check
 - **Technical Evaluation**: Architecture and integration analysis
 - **Pilot Testing**: Limited scope implementation
-- **Final Decision**: Governance committee approval
+- **Final Decision**: Maintainer approval
 
 ## Decision Matrix
 Based on what percentages will a tool be included and on what criteria will the proposal fail.
