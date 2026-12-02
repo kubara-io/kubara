@@ -323,6 +323,7 @@ func TestInitCIPipelines(t *testing.T) {
 						content, err := os.ReadFile(target)
 						require.NoError(t, err)
 						assert.Contains(t, string(content), "local: '/.gitlab/kubara.gitlab-ci.yml'")
+						assert.Contains(t, string(content), `$CI_PIPELINE_SOURCE == "merge_request_event"`)
 					}
 					require.NoError(t, os.WriteFile(target, []byte("existing content"), 0o644))
 				} else {

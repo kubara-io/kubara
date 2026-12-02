@@ -9,7 +9,13 @@ kubara-generate:
     GIT_DEPTH: '0'
   resource_group: kubara-generate
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID'
+      changes:
+        - config.yaml
+        - .gitlab-ci.yml
+        - .gitlab/kubara.gitlab-ci.yml
+        # Add local catalog paths if this repository contains them:
+        # - my-catalog/**/*
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   before_script:
@@ -33,7 +39,14 @@ kubara-generate:
         mkdir -p /tmp/kubara-home/.kubara
         cp "$HOME/.kubara/credentials.json" /tmp/kubara-home/.kubara/credentials.json
       fi
-    - env -i PATH="$PATH" HOME="/tmp/kubara-home" LANG=C.UTF-8 /kubara generate
+    # Kubara v0.18.0 validates project and Argo CD env vars even in CI; supply CI-only placeholders.
+    - >-
+      env -i PATH="$PATH" HOME="/tmp/kubara-home" LANG=C.UTF-8
+      PROJECT_NAME=kubara-ci
+      PROJECT_STAGE=ci
+      ARGOCD_WIZARD_ACCOUNT_PASSWORD=kubara-ci-placeholder
+      ARGOCD_GIT_URL=https://example.invalid/kubara-ci.git
+      /kubara generate
     - |
       existing_dirs=""
       for d in platform-components platform-configs; do
@@ -78,7 +91,10 @@ kubara-generate:
       esac
       SH
         chmod 700 "$askpass"
-        GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 git -c credential.helper= push "$CI_PROJECT_URL.git" "HEAD:refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
+        # GitLab Runner injects an include.path (.gitlab-runner.ext.conf) with insteadOf -> CI_JOB_TOKEN and credential.interactive=never.
+        # Remove it so GIT_ASKPASS supplies KUBARA_UPDATE_TOKEN instead of falling back to CI_JOB_TOKEN.
+        git config --unset-all include.path || true
+        GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c credential.interactive=auto push "$CI_PROJECT_URL.git" "HEAD:refs/heads/$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
       else
         echo 'Drift detected on default branch. Opening or updating merge request.'
         askpass=$(mktemp)
@@ -97,18 +113,20 @@ kubara-generate:
       esac
       SH
         chmod 700 "$askpass"
+        # Remove GitLab Runner's include.path (.gitlab-runner.ext.conf) so GIT_ASKPASS is used instead of CI_JOB_TOKEN.
+        git config --unset-all include.path || true
         export GIT_ASKPASS="$askpass"
         export GIT_TERMINAL_PROMPT=0
         branch=automation/kubara-drift
         # Query remote SHA to update an existing drift branch with --force-with-lease safely
         remote_ref="refs/heads/$branch"
-        remote_state=$(git -c credential.helper= ls-remote "$CI_PROJECT_URL.git" "$remote_ref") || exit 1
+        remote_state=$(git -c credential.helper= -c credential.interactive=auto ls-remote "$CI_PROJECT_URL.git" "$remote_ref") || exit 1
         expected_sha=$(printf '%s\n' "$remote_state" | awk '{print $1}')
         git checkout -B "$branch"
         git config user.name 'kubara automation'
         git config user.email '[EMAIL_REDACTED]'
         git commit -m 'chore: regenerate kubara artifacts'
-        git -c credential.helper= push \
+        git -c credential.helper= -c credential.interactive=auto push \
           --force-with-lease="$remote_ref:$expected_sha" \
           -o merge_request.create \
           -o merge_request.target="$CI_DEFAULT_BRANCH" \
