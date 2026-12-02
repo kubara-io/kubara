@@ -82,8 +82,8 @@ func LoadCredentials(workDir string) (*Credentials, error) {
 	return creds, nil
 }
 
-// ValidateForCluster validates the credentials against the cluster's repository configurations.
-func (c *Credentials) ValidateForCluster(cluster *config.Cluster) error {
+// ValidateForCluster validates the credentials against the cluster's repository and image pull secret configurations.
+func (c *Credentials) ValidateForCluster(cluster *config.Cluster, defaultPullSecrets *config.DefaultImagePullSecrets) error {
 	if cluster == nil || cluster.ArgoCD == nil {
 		return nil
 	}
@@ -128,9 +128,12 @@ func (c *Credentials) ValidateForCluster(cluster *config.Cluster) error {
 		}
 	}
 
-	if c.DockerconfigBase64 != "" {
-		if _, err := utils.DecodeB64(c.DockerconfigBase64); err != nil {
-			return fmt.Errorf("invalid DOCKERCONFIG_BASE64: %w", err)
+	if cluster.Type != config.Spoke {
+		resolvedPullSecrets := config.ResolveImagePullSecrets(defaultPullSecrets, *cluster)
+		if _, hasSingle := resolvedPullSecrets.SingleSecretName(); hasSingle && isConfigured(c.DockerconfigBase64) {
+			if _, err := utils.DecodeB64(c.DockerconfigBase64); err != nil {
+				return fmt.Errorf("invalid DOCKERCONFIG_BASE64: %w", err)
+			}
 		}
 	}
 

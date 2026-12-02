@@ -3,6 +3,7 @@ package cluster_test
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	flags "github.com/kubara-io/kubara/cmd"
@@ -68,4 +69,8 @@ func TestAddNewSpokesCluster(t *testing.T) {
 	err := app.Run(context.Background(), args)
 
 	require.NoError(t, err)
+
+	configBytes, readErr := os.ReadFile(configPath)
+	require.NoError(t, readErr)
+	assert.Contains(t, string(configBytes), "imagePullSecrets:\n      mode: inherit")
 }

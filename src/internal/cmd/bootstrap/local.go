@@ -160,7 +160,7 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	if opts.Credentials != nil {
 		dockerconfigBase64 = opts.Credentials.DockerconfigBase64
 	}
-	if err := configureLocalOpenBao(ctx, state.KubeconfigPath, opts.ClusterConfig, opts.WizardPassword, dockerconfigBase64); err != nil {
+	if err := configureLocalOpenBao(ctx, state.KubeconfigPath, opts.ClusterConfig, opts.DefaultImagePullSecrets, opts.WizardPassword, dockerconfigBase64); err != nil {
 		return err
 	}
 	log.Info().
@@ -485,7 +485,15 @@ func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error
 	return nil
 }
 
-func configureLocalOpenBao(ctx context.Context, kubeconfigPath string, cluster *config.Cluster, grafanaAdminPassword, dockerconfigBase64 string) error {
+func shouldSeedLocalOpenBaoPullSecret(cluster *config.Cluster, defaultPullSecrets *config.DefaultImagePullSecrets, dockerconfigBase64 string) bool {
+	if cluster == nil || !isConfigured(dockerconfigBase64) {
+		return false
+	}
+	_, hasSingle := config.ResolveImagePullSecrets(defaultPullSecrets, *cluster).SingleSecretName()
+	return hasSingle
+}
+
+func configureLocalOpenBao(ctx context.Context, kubeconfigPath string, cluster *config.Cluster, defaultPullSecrets *config.DefaultImagePullSecrets, grafanaAdminPassword, dockerconfigBase64 string) error {
 	if err := ensureOpenBaoSecretEngine(ctx, kubeconfigPath); err != nil {
 		return err
 	}
@@ -545,7 +553,7 @@ path "kv/metadata/*" {
 		return err
 	}
 
-	if cluster.DefaultImagePullSecretName() != "" && isConfigured(dockerconfigBase64) {
+	if shouldSeedLocalOpenBaoPullSecret(cluster, defaultPullSecrets, dockerconfigBase64) {
 		dockerconfig, err := utils.DecodeB64(dockerconfigBase64)
 		if err != nil {
 			return fmt.Errorf("decode DOCKERCONFIG_BASE64 for local OpenBao: %w", err)

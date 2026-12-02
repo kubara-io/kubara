@@ -39,11 +39,7 @@ func (sm *SecretManager) CreateHubSecrets(ctx context.Context, o *Options) error
 	k8sOpts.DryRun = o.DryRun
 
 	var manifest []byte
-	imagePullSecretName := "image-pull-secret"
-	if o.ClusterConfig != nil {
-		imagePullSecretName = o.ClusterConfig.DefaultImagePullSecretName()
-	}
-	imagePullSecret, err := sm.createImagePullSecret(o.Credentials, argocdNamespace, imagePullSecretName)
+	imagePullSecret, err := sm.createImagePullSecret(o.ClusterConfig, o.DefaultImagePullSecrets, o.Credentials, argocdNamespace)
 	if err != nil {
 		return fmt.Errorf("create image pull secret: %w", err)
 	}
@@ -160,31 +156,94 @@ func (sm *SecretManager) createGitRepositorySecret(cluster *config.Cluster, cred
 	}
 }
 
-// createImagePullSecret creates the docker registry pull secret
-func (sm *SecretManager) createImagePullSecret(creds *Credentials, namespace, name string) (*corev1.Secret, error) {
-	if name == "" || creds == nil || !isConfigured(creds.DockerconfigBase64) {
+// createImagePullSecret creates the docker registry pull secret for a hub cluster when a single secret is configured.
+func (sm *SecretManager) createImagePullSecret(cluster *config.Cluster, defaults *config.DefaultImagePullSecrets, creds *Credentials, namespace string) (*corev1.Secret, error) {
+	hasDockerConfig := creds != nil && isConfigured(creds.DockerconfigBase64)
+	if cluster == nil {
+		log.Info().Msg("Image pull secrets disabled (no cluster configuration)")
+		if hasDockerConfig {
+			log.Warn().Msg("DOCKERCONFIG_BASE64 is set, but image pull secrets are disabled; ignoring DOCKERCONFIG_BASE64")
+		}
 		return nil, nil
 	}
 
-	secretString, err := utils.DecodeB64(creds.DockerconfigBase64)
-	if err != nil {
-		return nil, fmt.Errorf("decode DOCKERCONFIG_BASE64: %w", err)
+	resolved := config.ResolveImagePullSecrets(defaults, *cluster)
+	logResolvedImagePullSecrets(cluster.Name, resolved)
+
+	if secretName, hasSingle := resolved.SingleSecretName(); hasSingle {
+		if !hasDockerConfig {
+			log.Warn().
+				Str("cluster", cluster.Name).
+				Str("secret", secretName).
+				Msg("Image pull secret is configured, but DOCKERCONFIG_BASE64 is not set; skipping Kubernetes secret creation (assuming externally managed)")
+			return nil, nil
+		}
+
+		secretString, err := utils.DecodeB64(creds.DockerconfigBase64)
+		if err != nil {
+			return nil, fmt.Errorf("decode DOCKERCONFIG_BASE64: %w", err)
+		}
+
+		return &corev1.Secret{
+			TypeMeta: metav1.TypeMeta{
+				APIVersion: "v1",
+				Kind:       "Secret",
+			},
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      secretName,
+				Namespace: namespace,
+			},
+			Type: corev1.SecretTypeDockerConfigJson,
+			StringData: map[string]string{
+				corev1.DockerConfigJsonKey: secretString,
+			},
+		}, nil
 	}
 
-	return &corev1.Secret{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: "v1",
-			Kind:       "Secret",
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
-		Type: corev1.SecretTypeDockerConfigJson,
-		StringData: map[string]string{
-			corev1.DockerConfigJsonKey: secretString,
-		},
-	}, nil
+	if len(resolved.Secrets) == 0 {
+		if hasDockerConfig {
+			log.Warn().
+				Str("cluster", cluster.Name).
+				Msg("DOCKERCONFIG_BASE64 is set, but image pull secrets are disabled for this cluster; ignoring DOCKERCONFIG_BASE64")
+		}
+		return nil, nil
+	}
+
+	if hasDockerConfig {
+		log.Warn().
+			Str("cluster", cluster.Name).
+			Strs("secrets", resolved.Names()).
+			Msg("Multiple image pull secrets are configured, but DOCKERCONFIG_BASE64 only supports seeding a single secret; skipping Kubernetes secret creation and ignoring DOCKERCONFIG_BASE64 (manage secrets externally or via External Secrets Operator)")
+	} else {
+		log.Warn().
+			Str("cluster", cluster.Name).
+			Strs("secrets", resolved.Names()).
+			Msg("Multiple image pull secrets are configured; DOCKERCONFIG_BASE64 only supports seeding a single secret, so skipping bootstrap Kubernetes secret creation (manage secrets externally or via External Secrets Operator)")
+	}
+	return nil, nil
+}
+
+func logResolvedImagePullSecrets(clusterName string, resolved config.ResolvedImagePullSecrets) {
+	switch resolved.Source {
+	case config.ImagePullSecretsSourceDefault:
+		log.Info().
+			Str("cluster", clusterName).
+			Strs("secrets", resolved.Names()).
+			Msg("Using image pull secrets (inherited from platform default)")
+	case config.ImagePullSecretsSourceClusterOverride:
+		log.Info().
+			Str("cluster", clusterName).
+			Strs("secrets", resolved.Names()).
+			Msg("Using image pull secrets (overridden on cluster)")
+	case config.ImagePullSecretsSourceClusterDisabled:
+		log.Info().
+			Str("cluster", clusterName).
+			Msg("Image pull secrets disabled (disabled on cluster)")
+	default:
+		log.Info().
+			Str("cluster", clusterName).
+			Msg("Image pull secrets disabled (inherited from platform default)")
+	}
 }
 
 // createHelmRepositorySecret creates the Helm repository secret
@@ -231,7 +290,7 @@ func (sm *SecretManager) createHelmRepositorySecret(cluster *config.Cluster, cre
 
 // loadAndValidateClusterSecretStore reads a ClusterSecretStore manifest file,
 // processes it through template engine with cluster config, and validates the structure
-func loadAndValidateClusterSecretStore(filePath string, cluster *config.Cluster) (*externalsecretsv1.ClusterSecretStore, error) {
+func loadAndValidateClusterSecretStore(filePath string, cluster *config.Cluster, defaultPullSecrets *config.DefaultImagePullSecrets) (*externalsecretsv1.ClusterSecretStore, error) {
 	// Read file content
 	content, err := os.ReadFile(filePath)
 	if err != nil {
@@ -249,6 +308,9 @@ func loadAndValidateClusterSecretStore(filePath string, cluster *config.Cluster)
 	var clusterMap map[string]interface{}
 	if err := json.Unmarshal(clusterJSON, &clusterMap); err != nil {
 		return nil, fmt.Errorf("unmarshal cluster JSON to map: %w", err)
+	}
+	if cluster != nil {
+		clusterMap["imagePullSecrets"] = config.ResolveImagePullSecrets(defaultPullSecrets, *cluster).TemplateValue()
 	}
 
 	// Wrap in map with "cluster" key for template access
@@ -293,7 +355,7 @@ func (sm *SecretManager) createClusterSecretStore(o *Options) (*externalsecretsv
 		return nil, fmt.Errorf("cluster config is required when using ClusterSecretStore manifest file")
 	}
 
-	css, err := loadAndValidateClusterSecretStore(o.WithESCSSPath, o.ClusterConfig)
+	css, err := loadAndValidateClusterSecretStore(o.WithESCSSPath, o.ClusterConfig, o.DefaultImagePullSecrets)
 	if err != nil {
 		return nil, fmt.Errorf("load ClusterSecretStore: %w", err)
 	}

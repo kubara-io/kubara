@@ -222,12 +222,52 @@ spec:
                       description: DNSName is the primary domain name for the cluster.
                       format: hostname
                       type: string
-                    imagePullSecretName:
-                      description: Image Pull Secret Name,description=Shared registry
-                        secret name.
-                      maxLength: 249
-                      pattern: ^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
-                      type: string
+                    imagePullSecrets:
+                      description: ImagePullSecrets configures image pull secret resolution
+                        for this cluster.
+                      properties:
+                        mode:
+                          default: inherit
+                          description: Mode controls whether this cluster inherits
+                            platform defaults, disables pull secrets, or overrides
+                            them.
+                          enum:
+                          - inherit
+                          - disable
+                          - override
+                          type: string
+                        secrets:
+                          description: Secrets lists the cluster-specific Kubernetes
+                            image pull secrets when mode is override.
+                          items:
+                            description: |-
+                              ImagePullSecretReference identifies a Kubernetes image pull secret by name,
+                              matching pod.spec.imagePullSecrets (LocalObjectReference).
+                            properties:
+                              name:
+                                description: Name is the Kubernetes Secret name (DNS-1123
+                                  subdomain).
+                                maxLength: 253
+                                minLength: 1
+                                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                type: string
+                            required:
+                            - name
+                            type: object
+                          minItems: 1
+                          type: array
+                          x-kubernetes-list-map-keys:
+                          - name
+                          x-kubernetes-list-type: map
+                      type: object
+                      x-kubernetes-validations:
+                      - message: imagePullSecrets.secrets must contain at least one
+                          secret when mode is override
+                        rule: self.mode != 'override' || (has(self.secrets) && self.secrets.size()
+                          > 0)
+                      - message: imagePullSecrets.secrets must only be set when mode
+                          is override
+                        rule: self.mode == 'override' || !has(self.secrets)
                     name:
                       description: Name is the unique identifier for the cluster.
                       minLength: 1
@@ -381,6 +421,47 @@ spec:
                 x-kubernetes-list-map-keys:
                 - name
                 x-kubernetes-list-type: map
+              defaultImagePullSecrets:
+                description: DefaultImagePullSecrets configures the platform-wide
+                  default image pull secrets.
+                properties:
+                  enabled:
+                    default: false
+                    description: Enabled controls whether platform-wide default image
+                      pull secrets are active.
+                    type: boolean
+                  secrets:
+                    description: Secrets lists the default Kubernetes image pull secrets
+                      inherited by clusters.
+                    items:
+                      description: |-
+                        ImagePullSecretReference identifies a Kubernetes image pull secret by name,
+                        matching pod.spec.imagePullSecrets (LocalObjectReference).
+                      properties:
+                        name:
+                          description: Name is the Kubernetes Secret name (DNS-1123
+                            subdomain).
+                          maxLength: 253
+                          minLength: 1
+                          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                          type: string
+                      required:
+                      - name
+                      type: object
+                    minItems: 1
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
+                type: object
+                x-kubernetes-validations:
+                - message: defaultImagePullSecrets.secrets must contain at least one
+                    secret when enabled is true
+                  rule: '!self.enabled || (has(self.secrets) && self.secrets.size()
+                    > 0)'
+                - message: defaultImagePullSecrets.secrets must be omitted when enabled
+                    is false
+                  rule: self.enabled || !has(self.secrets)
             required:
             - clusters
             type: object

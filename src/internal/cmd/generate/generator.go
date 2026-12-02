@@ -33,12 +33,13 @@ type Options struct {
 }
 
 type buildContext struct {
-	Catalog  catalog.Catalog
-	Clusters []config.Cluster
+	Catalog                 catalog.Catalog
+	Clusters                []config.Cluster
+	DefaultImagePullSecrets *config.DefaultImagePullSecrets
 }
 
 // getSpokeClusters returns a list of all spoke Clusters of a given cluster list
-func getSpokeClusters(clusters []config.Cluster) ([]map[string]any, error) {
+func getSpokeClusters(clusters []config.Cluster, defaultPullSecrets *config.DefaultImagePullSecrets) ([]map[string]any, error) {
 	spokeMaps := make([]map[string]any, 0)
 	for _, cluster := range clusters {
 		if cluster.Type != config.Spoke {
@@ -49,6 +50,7 @@ func getSpokeClusters(clusters []config.Cluster) ([]map[string]any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("convert spoke %q to map: %w", cluster.Name, err)
 		}
+		spokeMap["imagePullSecrets"] = config.ResolveImagePullSecrets(defaultPullSecrets, cluster).TemplateValue()
 		spokeMaps = append(spokeMaps, spokeMap)
 	}
 	return spokeMaps, nil
@@ -61,6 +63,7 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 	if err != nil {
 		return nil, fmt.Errorf("convert cluster config to map: %w", err)
 	}
+	clusterMap["imagePullSecrets"] = config.ResolveImagePullSecrets(bctx.DefaultImagePullSecrets, cluster).TemplateValue()
 	if cluster.Terraform == nil {
 		clusterMap["terraform"] = map[string]any{
 			"provider": config.TerraformProviderNone,
@@ -84,7 +87,7 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 		return nil, err
 	}
 	if cluster.Type == config.Hub {
-		spokes, err := getSpokeClusters(bctx.Clusters)
+		spokes, err := getSpokeClusters(bctx.Clusters, bctx.DefaultImagePullSecrets)
 		if err != nil {
 			return nil, err
 		}
@@ -292,8 +295,9 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 		}
 
 		tmplContext, err := buildTemplateContext(cluster, buildContext{
-			Catalog:  cat,
-			Clusters: cnf.Clusters,
+			Catalog:                 cat,
+			Clusters:                cnf.Clusters,
+			DefaultImagePullSecrets: cnf.DefaultImagePullSecrets,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("build template context for cluster %q: %w", cluster.Name, err)

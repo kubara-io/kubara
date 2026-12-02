@@ -79,11 +79,15 @@ func TestInitLocalModeScaffoldsLocalCluster(t *testing.T) {
 
 	data, err := os.ReadFile(configPath)
 	require.NoError(t, err)
+	assert.Contains(t, string(data), "defaultImagePullSecrets:\n    enabled: false")
+	assert.Contains(t, string(data), "imagePullSecrets:\n      mode: inherit")
 	var generated struct {
 		Spec config.Config `json:"spec"`
 	}
 	require.NoError(t, yaml.Unmarshal(data, &generated))
+	assert.Equal(t, &config.DefaultImagePullSecrets{Enabled: false}, generated.Spec.DefaultImagePullSecrets)
 	require.Len(t, generated.Spec.Clusters, 1)
+	assert.Equal(t, &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeInherit}, generated.Spec.Clusters[0].ImagePullSecrets)
 	assert.Equal(t, "test-cluster", generated.Spec.Clusters[0].Name)
 	assert.Equal(t, "local", generated.Spec.Clusters[0].Stage)
 	assert.Equal(t, "test-cluster-local.traefik.me", generated.Spec.Clusters[0].DNSName)
@@ -135,7 +139,9 @@ func TestInitPersistsBootstrapCatalogOverride(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal(data, &generated))
 	require.NotNil(t, generated.Spec.BootstrapCatalog)
 	assert.Equal(t, bootstrapPath, *generated.Spec.BootstrapCatalog)
+	assert.Equal(t, &config.DefaultImagePullSecrets{Enabled: false}, generated.Spec.DefaultImagePullSecrets)
 	require.Len(t, generated.Spec.Clusters, 1)
+	assert.Equal(t, &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeInherit}, generated.Spec.Clusters[0].ImagePullSecrets)
 	assert.Equal(t, []string{generalPath}, generated.Spec.Clusters[0].Catalogs)
 }
 

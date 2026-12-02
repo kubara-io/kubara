@@ -148,6 +148,9 @@ func (o *InitOptions) Run() error {
 		}
 		clusterName = newCluster.Name
 
+		cs.GetConfig().DefaultImagePullSecrets = &config.DefaultImagePullSecrets{
+			Enabled: false,
+		}
 		cs.GetConfig().Clusters = []config.Cluster{newCluster}
 		o.applyBootstrapCatalogOverride(cs.GetConfig())
 

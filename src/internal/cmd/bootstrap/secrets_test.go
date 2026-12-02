@@ -1,10 +1,15 @@
 package bootstrap
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/kubara-io/kubara/internal/config"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -185,34 +190,205 @@ func TestCreateHelmRepositorySecret(t *testing.T) {
 }
 
 func TestCreateImagePullSecret(t *testing.T) {
+	singleDefault := &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+	}
+	multiDefault := &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{
+			{Name: "corp-registry"},
+			{Name: "partner-registry"},
+		},
+	}
+
 	for _, tt := range []struct {
-		name        string
-		secretName  string
-		credentials string
-		wantSecret  bool
-		wantError   bool
+		name           string
+		cluster        *config.Cluster
+		defaults       *config.DefaultImagePullSecrets
+		credentials    string
+		wantSecretName string
+		wantError      bool
+		wantLogParts   []string
+		wantNoLogParts []string
 	}{
-		{"disabled despite credentials", "", "invalid", false, false},
-		{"missing credentials", "image-pull-secret", "", false, false},
-		{"default name", "image-pull-secret", "eyJhdXRocyI6e319", true, false},
-		{"custom name", "registry-auth", "eyJhdXRocyI6e319", true, false},
-		{"invalid credentials", "registry-auth", "invalid", false, true},
+		{
+			name:        "disabled by default without credentials",
+			cluster:     &config.Cluster{Name: "hub"},
+			defaults:    &config.DefaultImagePullSecrets{Enabled: false},
+			credentials: "",
+			wantLogParts: []string{
+				`"level":"info"`,
+				"inherited from platform default",
+			},
+			wantNoLogParts: []string{`"level":"warn"`},
+		},
+		{
+			name:        "disabled by default ignores even invalid credentials with warning",
+			cluster:     &config.Cluster{Name: "hub"},
+			defaults:    nil,
+			credentials: "invalid",
+			wantLogParts: []string{
+				`"level":"info"`,
+				`"level":"warn"`,
+				"DOCKERCONFIG_BASE64",
+			},
+		},
+		{
+			name: "cluster disable ignores enabled default and credentials with warning",
+			cluster: &config.Cluster{
+				Name:             "hub",
+				ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeDisable},
+			},
+			defaults:    singleDefault,
+			credentials: "eyJhdXRocyI6e319",
+			wantLogParts: []string{
+				`"level":"info"`,
+				"disabled on cluster",
+				`"level":"warn"`,
+				"DOCKERCONFIG_BASE64",
+			},
+		},
+		{
+			name:        "inherited single secret missing credentials warns and skips",
+			cluster:     &config.Cluster{Name: "hub"},
+			defaults:    singleDefault,
+			credentials: "",
+			wantLogParts: []string{
+				`"level":"info"`,
+				"inherited from platform default",
+				`"level":"warn"`,
+				"DOCKERCONFIG_BASE64 is not set",
+			},
+		},
+		{
+			name:           "inherited single secret creates secret",
+			cluster:        &config.Cluster{Name: "hub"},
+			defaults:       singleDefault,
+			credentials:    "eyJhdXRocyI6e319",
+			wantSecretName: "corp-registry",
+			wantLogParts: []string{
+				`"level":"info"`,
+				"inherited from platform default",
+				"corp-registry",
+			},
+			wantNoLogParts: []string{`"level":"warn"`},
+		},
+		{
+			name: "cluster override single secret creates overridden secret",
+			cluster: &config.Cluster{
+				Name: "hub",
+				ImagePullSecrets: &config.ClusterImagePullSecrets{
+					Mode:    config.ImagePullSecretsModeOverride,
+					Secrets: []config.ImagePullSecretReference{{Name: "registry-auth"}},
+				},
+			},
+			defaults:       singleDefault,
+			credentials:    "eyJhdXRocyI6e319",
+			wantSecretName: "registry-auth",
+			wantLogParts: []string{
+				`"level":"info"`,
+				"overridden on cluster",
+				"registry-auth",
+			},
+			wantNoLogParts: []string{`"level":"warn"`},
+		},
+		{
+			name: "cluster override single secret with invalid credentials returns error",
+			cluster: &config.Cluster{
+				Name: "hub",
+				ImagePullSecrets: &config.ClusterImagePullSecrets{
+					Mode:    config.ImagePullSecretsModeOverride,
+					Secrets: []config.ImagePullSecretReference{{Name: "registry-auth"}},
+				},
+			},
+			credentials: "invalid",
+			wantError:   true,
+		},
+		{
+			name:        "multiple resolved secrets warns and skips even when credentials provided",
+			cluster:     &config.Cluster{Name: "hub"},
+			defaults:    multiDefault,
+			credentials: "invalid",
+			wantLogParts: []string{
+				`"level":"info"`,
+				"corp-registry",
+				"partner-registry",
+				`"level":"warn"`,
+				"Multiple image pull secrets",
+				"DOCKERCONFIG_BASE64",
+			},
+		},
+		{
+			name:        "multiple resolved secrets without credentials warns and skips",
+			cluster:     &config.Cluster{Name: "hub"},
+			defaults:    multiDefault,
+			credentials: "",
+			wantLogParts: []string{
+				`"level":"info"`,
+				"corp-registry",
+				"partner-registry",
+				`"level":"warn"`,
+				"Multiple image pull secrets",
+				"DOCKERCONFIG_BASE64",
+			},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			secret, err := (&SecretManager{}).createImagePullSecret(&Credentials{DockerconfigBase64: tt.credentials}, "argocd", tt.secretName)
+			var logBuf bytes.Buffer
+			prevLogger := log.Logger
+			log.Logger = zerolog.New(&logBuf)
+			defer func() { log.Logger = prevLogger }()
+
+			secret, err := (&SecretManager{}).createImagePullSecret(
+				tt.cluster,
+				tt.defaults,
+				&Credentials{DockerconfigBase64: tt.credentials},
+				"argocd",
+			)
+			for _, part := range tt.wantLogParts {
+				assert.Contains(t, logBuf.String(), part)
+			}
+			for _, part := range tt.wantNoLogParts {
+				assert.NotContains(t, logBuf.String(), part)
+			}
 			if tt.wantError {
 				require.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
-			if !tt.wantSecret {
+			if tt.wantSecretName == "" {
 				require.Nil(t, secret)
 				return
 			}
 			require.NotNil(t, secret)
-			assert.Equal(t, tt.secretName, secret.Name)
+			assert.Equal(t, tt.wantSecretName, secret.Name)
 			assert.Equal(t, "argocd", secret.Namespace)
 			assert.Equal(t, `{"auths":{}}`, secret.StringData[".dockerconfigjson"])
 		})
 	}
+}
+
+func TestLoadAndValidateClusterSecretStore_ResolvesImagePullSecrets(t *testing.T) {
+	cssPath := filepath.Join(t.TempDir(), "cluster-secret-store.yaml")
+	manifest := `apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: platform-store
+  annotations:
+    resolved-secret: "{{ (index .cluster.imagePullSecrets 0).name }}"
+spec: {}
+`
+	require.NoError(t, os.WriteFile(cssPath, []byte(manifest), 0o600))
+
+	css, err := loadAndValidateClusterSecretStore(
+		cssPath,
+		&config.Cluster{Name: "hub"},
+		&config.DefaultImagePullSecrets{
+			Enabled: true,
+			Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+		},
+	)
+	require.NoError(t, err)
+	assert.Equal(t, "corp-registry", css.Annotations["resolved-secret"])
 }

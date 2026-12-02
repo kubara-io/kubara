@@ -33,10 +33,11 @@ type Options struct {
 	PlatformConfigs        string
 	Local                  bool
 	WithESCSSPath          string
-	Credentials            *Credentials
-	Catalog                catalog.Catalog
-	ClusterConfig          *config.Cluster
-	DryRun                 bool
+	Credentials             *Credentials
+	Catalog                 catalog.Catalog
+	ClusterConfig           *config.Cluster
+	DefaultImagePullSecrets *config.DefaultImagePullSecrets
+	DryRun                  bool
 	Timeout                time.Duration
 	ClusterName            string
 	WorkDir                string

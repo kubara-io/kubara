@@ -338,10 +338,36 @@ the generated image pull secret is in use for a private registry or commerical a
   
 ---  
 
-#### Optional registry pull secret
+#### Optional registry pull secrets
 
-Image pull secrets are optional. To disable them, set `imagePullSecretName: ""`
-for the cluster in `config.yaml` and leave `DOCKERCONFIG_BASE64` empty.
+Image pull secrets are opt-in and disabled by default. Configure platform-wide defaults under `spec.defaultImagePullSecrets` and optionally override or disable them per cluster under `spec.clusters[].imagePullSecrets`:
+
+```yaml
+spec:
+  defaultImagePullSecrets:
+    enabled: true
+    secrets:
+      - name: corp-registry
+
+  clusters:
+    - name: hub
+      imagePullSecrets:
+        mode: inherit   # uses spec.defaultImagePullSecrets
+    - name: spoke-public
+      imagePullSecrets:
+        mode: disable   # disables image pull secrets on this cluster
+    - name: spoke-private
+      imagePullSecrets:
+        mode: override
+        secrets:
+          - name: spoke-registry
+```
+
+During hub bootstrap, `kubara` logs which image pull secret(s) are resolved for the cluster and where they come from:
+
+- **Disabled (0 secrets):** `DOCKERCONFIG_BASE64` is ignored with a warning if set, and no pull secret is created.
+- **Single secret (1 secret):** When `DOCKERCONFIG_BASE64` is set, `kubara bootstrap` creates the Kubernetes pull secret with that exact name in the `argocd` namespace (and seeds local OpenBao in `--local` mode). If `DOCKERCONFIG_BASE64` is unset, `kubara` logs a warning and skips creation, assuming the secret is managed externally or via External Secrets Operator.
+- **Multiple secrets (>1 secrets):** `DOCKERCONFIG_BASE64` only supports seeding a single secret, so `kubara` logs a warning, ignores `DOCKERCONFIG_BASE64`, and skips bootstrap secret creation; manage those secrets externally or via External Secrets Operator.
 
 #### Changing generated secret references
 

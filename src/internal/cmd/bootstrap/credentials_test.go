@@ -88,41 +88,49 @@ ARGOCD_PASSWORD=custom-secret
 }
 
 func TestCredentials_ValidateForCluster(t *testing.T) {
-	tests := []struct {
-		name    string
-		cluster *config.Cluster
-		creds   *Credentials
-		wantErr string
-	}{
-		{
-			name: "public https repository",
-			cluster: &config.Cluster{
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/org/repo.git",
-							},
+	baseCluster := func() *config.Cluster {
+		return &config.Cluster{
+			Name: "hub",
+			ArgoCD: &config.ArgoCD{
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{
+							URL: "https://github.com/org/repo.git",
 						},
 					},
 				},
 			},
+		}
+	}
+
+	singleDefault := &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+	}
+	multiDefault := &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{
+			{Name: "corp-registry"},
+			{Name: "partner-registry"},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		cluster  *config.Cluster
+		defaults *config.DefaultImagePullSecrets
+		creds    *Credentials
+		wantErr  string
+	}{
+		{
+			name:    "public https repository",
+			cluster: baseCluster(),
 			creds:   &Credentials{},
 			wantErr: "",
 		},
 		{
-			name: "private https repository with valid credentials",
-			cluster: &config.Cluster{
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/org/repo.git",
-							},
-						},
-					},
-				},
-			},
+			name:    "private https repository with valid credentials",
+			cluster: baseCluster(),
 			creds: &Credentials{
 				GitUsername: "bot",
 				GitPassword: "secret-token",
@@ -130,46 +138,94 @@ func TestCredentials_ValidateForCluster(t *testing.T) {
 			wantErr: "",
 		},
 		{
-			name: "private https repository missing password",
-			cluster: &config.Cluster{
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/org/repo.git",
-							},
-						},
-					},
-				},
-			},
+			name:    "private https repository missing password",
+			cluster: baseCluster(),
 			creds: &Credentials{
 				GitUsername: "bot",
 			},
 			wantErr: "must either both be set",
 		},
 		{
-			name: "invalid dockerconfig base64",
-			cluster: &config.Cluster{
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/org/repo.git",
-							},
-						},
-					},
-				},
-			},
+			name:     "invalid dockerconfig base64 fails when single secret is inherited",
+			cluster:  baseCluster(),
+			defaults: singleDefault,
 			creds: &Credentials{
 				DockerconfigBase64: "not-valid-base64!@#$",
 			},
 			wantErr: "invalid DOCKERCONFIG_BASE64",
 		},
+		{
+			name: "invalid dockerconfig base64 fails when single secret is overridden",
+			cluster: func() *config.Cluster {
+				c := baseCluster()
+				c.ImagePullSecrets = &config.ClusterImagePullSecrets{
+					Mode:    config.ImagePullSecretsModeOverride,
+					Secrets: []config.ImagePullSecretReference{{Name: "hub-registry"}},
+				}
+				return c
+			}(),
+			creds: &Credentials{
+				DockerconfigBase64: "not-valid-base64!@#$",
+			},
+			wantErr: "invalid DOCKERCONFIG_BASE64",
+		},
+		{
+			name:    "invalid dockerconfig base64 ignored when pull secrets disabled by default",
+			cluster: baseCluster(),
+			creds: &Credentials{
+				DockerconfigBase64: "not-valid-base64!@#$",
+			},
+			wantErr: "",
+		},
+		{
+			name: "invalid dockerconfig base64 ignored when cluster disables pull secrets",
+			cluster: func() *config.Cluster {
+				c := baseCluster()
+				c.ImagePullSecrets = &config.ClusterImagePullSecrets{
+					Mode: config.ImagePullSecretsModeDisable,
+				}
+				return c
+			}(),
+			defaults: singleDefault,
+			creds: &Credentials{
+				DockerconfigBase64: "not-valid-base64!@#$",
+			},
+			wantErr: "",
+		},
+		{
+			name:     "invalid dockerconfig base64 ignored when multiple pull secrets are resolved",
+			cluster:  baseCluster(),
+			defaults: multiDefault,
+			creds: &Credentials{
+				DockerconfigBase64: "not-valid-base64!@#$",
+			},
+			wantErr: "",
+		},
+		{
+			name:     "missing dockerconfig allowed when single pull secret is configured",
+			cluster:  baseCluster(),
+			defaults: singleDefault,
+			creds:    &Credentials{},
+			wantErr:  "",
+		},
+		{
+			name: "invalid dockerconfig base64 ignored for spoke cluster even with single secret",
+			cluster: func() *config.Cluster {
+				c := baseCluster()
+				c.Type = config.Spoke
+				return c
+			}(),
+			defaults: singleDefault,
+			creds: &Credentials{
+				DockerconfigBase64: "not-valid-base64!@#$",
+			},
+			wantErr: "",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.creds.ValidateForCluster(tt.cluster)
+			err := tt.creds.ValidateForCluster(tt.cluster, tt.defaults)
 			if tt.wantErr != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErr)

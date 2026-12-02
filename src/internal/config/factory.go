@@ -79,6 +79,9 @@ func NewDefaultClusterWithCatalog(cwd string, catalogOptions catalog.LoadOptions
 				ClassName: "traefik",
 			},
 		},
+		ImagePullSecrets: &ClusterImagePullSecrets{
+			Mode: ImagePullSecretsModeInherit,
+		},
 		Terraform: &Terraform{
 			Provider:          TerraformProviderNone,
 			ProjectID:         "<project-id>",
@@ -157,6 +160,9 @@ func CreateSpokeScaffolding(name string, catalogOptions catalog.LoadOptions) Clu
 			Ingress: &IngressNetworking{
 				ClassName: "traefik",
 			},
+		},
+		ImagePullSecrets: &ClusterImagePullSecrets{
+			Mode: ImagePullSecretsModeInherit,
 		},
 		Terraform: &Terraform{
 			Provider:          "<provider>",

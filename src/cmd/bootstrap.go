@@ -128,12 +128,14 @@ func (flags *BootstrapFlags) ToOptions(cmd *cli.Command) (*bootstrap.Options, er
 		return nil, fmt.Errorf("cluster %q not found in config file %q", clusterName, configFilePath)
 	}
 
+	defaultImagePullSecrets := cs.GetConfig().DefaultImagePullSecrets
+
 	creds, err := bootstrap.LoadCredentials(cwd)
 	if err != nil {
 		return nil, fmt.Errorf("load credentials: %w", err)
 	}
 
-	if err := creds.ValidateForCluster(clusterConfig); err != nil {
+	if err := creds.ValidateForCluster(clusterConfig, defaultImagePullSecrets); err != nil {
 		return nil, fmt.Errorf("validate credentials for cluster %q: %w", clusterConfig.Name, err)
 	}
 
@@ -179,16 +181,17 @@ func (flags *BootstrapFlags) ToOptions(cmd *cli.Command) (*bootstrap.Options, er
 	}
 
 	opts := &bootstrap.Options{
-		Kubeconfig:             kubeconf,
-		Catalog:                loadedCatalog,
-		ClusterConfig:          clusterConfig,
-		ClusterName:            clusterName,
-		WorkDir:                cwd,
-		ConfigFilePath:         configFilePath,
-		Catalogs:               catalogOptions.Catalogs,
-		CatalogOverwrite:       catalogOptions.Overwrite,
-		BootstrapCatalog:       bootstrapCatalog,
-		ClusterSecretsProvider: clusterSecretsProvider,
+		Kubeconfig:              kubeconf,
+		Catalog:                 loadedCatalog,
+		ClusterConfig:           clusterConfig,
+		DefaultImagePullSecrets: defaultImagePullSecrets,
+		ClusterName:             clusterName,
+		WorkDir:                 cwd,
+		ConfigFilePath:          configFilePath,
+		Catalogs:                catalogOptions.Catalogs,
+		CatalogOverwrite:        catalogOptions.Overwrite,
+		BootstrapCatalog:        bootstrapCatalog,
+		ClusterSecretsProvider:  clusterSecretsProvider,
 	}
 
 	if clusterConfig.Type == config.Spoke {
@@ -255,7 +258,7 @@ func (flags *BootstrapFlags) bootstrapHub(
 		return nil, fmt.Errorf("load credentials: %w", err)
 	}
 
-	if err := creds.ValidateForCluster(opts.ClusterConfig); err != nil {
+	if err := creds.ValidateForCluster(opts.ClusterConfig, opts.DefaultImagePullSecrets); err != nil {
 		return nil, fmt.Errorf("validate credentials for cluster %q: %w", opts.ClusterConfig.Name, err)
 	}
 

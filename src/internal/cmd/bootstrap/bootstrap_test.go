@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kubara-io/kubara/internal/catalog"
+	"github.com/kubara-io/kubara/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	v1 "k8s.io/api/core/v1"
@@ -185,4 +186,71 @@ func TestPrepareSpokeCluster_FailsWhenBootstrapCRDsMissingFromCatalog(t *testing
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `bootstrap service "bootstrap-crds" is missing from catalog`)
+}
+
+func TestShouldSeedLocalOpenBaoPullSecret(t *testing.T) {
+	singleDefault := &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+	}
+	multiDefault := &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{
+			{Name: "corp-registry"},
+			{Name: "partner-registry"},
+		},
+	}
+
+	tests := []struct {
+		name               string
+		cluster            *config.Cluster
+		defaults           *config.DefaultImagePullSecrets
+		dockerconfigBase64 string
+		want               bool
+	}{
+		{
+			name:               "disabled by default",
+			cluster:            &config.Cluster{Name: "hub"},
+			defaults:           nil,
+			dockerconfigBase64: "eyJhdXRocyI6e319",
+			want:               false,
+		},
+		{
+			name: "disabled on cluster",
+			cluster: &config.Cluster{
+				Name:             "hub",
+				ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeDisable},
+			},
+			defaults:           singleDefault,
+			dockerconfigBase64: "eyJhdXRocyI6e319",
+			want:               false,
+		},
+		{
+			name:               "single secret without credentials",
+			cluster:            &config.Cluster{Name: "hub"},
+			defaults:           singleDefault,
+			dockerconfigBase64: "",
+			want:               false,
+		},
+		{
+			name:               "single secret with credentials",
+			cluster:            &config.Cluster{Name: "hub"},
+			defaults:           singleDefault,
+			dockerconfigBase64: "eyJhdXRocyI6e319",
+			want:               true,
+		},
+		{
+			name:               "multiple secrets with credentials",
+			cluster:            &config.Cluster{Name: "hub"},
+			defaults:           multiDefault,
+			dockerconfigBase64: "eyJhdXRocyI6e319",
+			want:               false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, shouldSeedLocalOpenBaoPullSecret(tt.cluster, tt.defaults, tt.dockerconfigBase64))
+		})
+	}
 }

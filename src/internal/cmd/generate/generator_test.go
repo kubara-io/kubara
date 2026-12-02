@@ -106,3 +106,68 @@ func TestBuildEnabledServiceTemplatePathPredicate_SkipsHubOnlyBootstrapServiceFo
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "cluster-credential-rotator", "values.generated.yaml.tplt")))
 }
+
+func TestBuildTemplateContext_ResolvesImagePullSecretsForClusterAndSpokes(t *testing.T) {
+	defaults := &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{
+			{Name: "corp-registry"},
+		},
+	}
+
+	hub := config.Cluster{
+		Name: "hub",
+		Type: config.Hub,
+	}
+	spokeInherit := config.Cluster{
+		Name:             "spoke-inherit",
+		Type:             config.Spoke,
+		ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeInherit},
+	}
+	spokeDisable := config.Cluster{
+		Name:             "spoke-disable",
+		Type:             config.Spoke,
+		ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeDisable},
+	}
+	spokeOverride := config.Cluster{
+		Name: "spoke-override",
+		Type: config.Spoke,
+		ImagePullSecrets: &config.ClusterImagePullSecrets{
+			Mode: config.ImagePullSecretsModeOverride,
+			Secrets: []config.ImagePullSecretReference{
+				{Name: "spoke-reg-a"},
+				{Name: "spoke-reg-b"},
+			},
+		},
+	}
+
+	t.Run("hub inherits defaults and exposes resolved lists on spokes", func(t *testing.T) {
+		ctx, err := buildTemplateContext(hub, buildContext{
+			Clusters:                []config.Cluster{hub, spokeInherit, spokeDisable, spokeOverride},
+			DefaultImagePullSecrets: defaults,
+		})
+		require.NoError(t, err)
+
+		clusterMap := ctx["cluster"].(map[string]any)
+		assert.Equal(t, []any{map[string]any{"name": "corp-registry"}}, clusterMap["imagePullSecrets"])
+
+		spokes := ctx["spokes"].([]any)
+		require.Len(t, spokes, 3)
+		assert.Equal(t, []any{map[string]any{"name": "corp-registry"}}, spokes[0].(map[string]any)["imagePullSecrets"])
+		assert.Equal(t, []any{}, spokes[1].(map[string]any)["imagePullSecrets"])
+		assert.Equal(t, []any{map[string]any{"name": "spoke-reg-a"}, map[string]any{"name": "spoke-reg-b"}}, spokes[2].(map[string]any)["imagePullSecrets"])
+	})
+
+	t.Run("disabled default exposes empty slice rather than nil", func(t *testing.T) {
+		ctx, err := buildTemplateContext(spokeInherit, buildContext{
+			DefaultImagePullSecrets: &config.DefaultImagePullSecrets{Enabled: false},
+		})
+		require.NoError(t, err)
+
+		clusterMap := ctx["cluster"].(map[string]any)
+		secrets, ok := clusterMap["imagePullSecrets"].([]any)
+		require.True(t, ok, "expected []any for imagePullSecrets")
+		assert.NotNil(t, secrets)
+		assert.Empty(t, secrets)
+	})
+}

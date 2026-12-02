@@ -27,6 +27,7 @@ func TestNewDefaultClusterWithCatalog(t *testing.T) {
 		assert.Equal(t, "https://git.example.com/platform/repo.git", got.ArgoCD.Repo.Git.Configs.URL)
 		assert.Equal(t, GitAuthModeHTTPS, got.ArgoCD.Repo.AuthMode)
 		assert.Equal(t, ClusterSecretsProviderAutoRotator, got.ArgoCD.ClusterSecrets.Provider)
+		assert.Equal(t, &ClusterImagePullSecrets{Mode: ImagePullSecretsModeInherit}, got.ImagePullSecrets)
 		assert.Equal(t, testClusterCatalogs(), got.Catalogs)
 		assert.Equal(t, service.StatusEnabled, got.Services["cert-manager"].Status)
 	})
@@ -111,6 +112,7 @@ func TestCreateSpokeScaffolding_DefaultsToGeneralCatalog(t *testing.T) {
 			ClassName: "traefik",
 		},
 	}, cluster.Networking)
+	assert.Equal(t, &ClusterImagePullSecrets{Mode: ImagePullSecretsModeInherit}, cluster.ImagePullSecrets)
 }
 
 func TestCreateSpokeScaffolding_PersistsExplicitCatalogs(t *testing.T) {

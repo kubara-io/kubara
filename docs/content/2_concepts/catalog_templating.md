@@ -42,6 +42,7 @@ That means templates can read fields such as:
 - `.cluster.type`
 - `.cluster.dnsName`
 - `.cluster.networking.ingress.className`
+- `.cluster.imagePullSecrets`
 - `.cluster.publicLoadbalancerIP`
 - `.cluster.terraform.provider`
 
@@ -107,6 +108,16 @@ kubara migrates `v1alpha5` configs to `v1alpha6`, moving the legacy `ingressClas
 In `v1alpha6`, the top-level `ingressClassName` is rejected, even if `networking` is absent. Configs containing both the legacy field and a structured `networking` block are rejected to avoid overwriting explicit routing settings.
 For existing catalogs, `.cluster.ingressClassName` is populated from the Ingress block in memory only.
 Templates supporting older CLI versions can fall back to this field.
+
+#### Image Pull Secrets
+
+`.cluster.imagePullSecrets` (and each `.spokes[].imagePullSecrets` entry on hub clusters) always contains the resolved list of Kubernetes image pull secret references for that cluster, matching `pod.spec.imagePullSecrets`:
+
+```yaml
+- name: corp-registry
+```
+
+When image pull secrets are disabled for a cluster, `.cluster.imagePullSecrets` is an empty list (`[]`). Templates do not need to inspect `spec.defaultImagePullSecrets` or cluster `mode` values because `kubara` resolves `inherit`, `disable`, and `override` before rendering.
 
 ### `.catalog`
 
