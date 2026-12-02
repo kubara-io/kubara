@@ -82,14 +82,14 @@ func LoadCredentials(workDir string) (*Credentials, error) {
 	return creds, nil
 }
 
-// ValidateForCluster validates the credentials against the cluster's repository configurations.
-func (c *Credentials) ValidateForCluster(cluster *config.Cluster) error {
-	if cluster == nil || cluster.ArgoCD == nil {
+// ValidateForGitOps validates the credentials against the GitOps repository configurations.
+func (c *Credentials) ValidateForGitOps(gitops *config.GitOps) error {
+	if gitops == nil {
 		return nil
 	}
 	gitURL := ""
-	if cluster.ArgoCD.Repo.Git != nil {
-		gitURL = cluster.ArgoCD.Repo.Git.Configs.URL
+	if gitops.Repo.Git != nil {
+		gitURL = gitops.Repo.Git.Configs.URL
 	}
 	trimmedURL := strings.TrimSpace(gitURL)
 
@@ -120,7 +120,7 @@ func (c *Credentials) ValidateForCluster(cluster *config.Cluster) error {
 		}
 	}
 
-	if cluster.ArgoCD.HelmRepo != nil && cluster.ArgoCD.HelmRepo.URL != "" {
+	if gitops.HelmRepo != nil && gitops.HelmRepo.URL != "" {
 		hasHelmUser := c.HelmRepoUsername != ""
 		hasHelmPass := c.HelmRepoPassword != ""
 		if hasHelmUser != hasHelmPass {

@@ -36,6 +36,7 @@ type Options struct {
 	Credentials            *Credentials
 	Catalog                catalog.Catalog
 	ClusterConfig          *config.Cluster
+	GitOps                 *config.GitOps
 	DryRun                 bool
 	Timeout                time.Duration
 	ClusterName            string

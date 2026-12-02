@@ -136,19 +136,20 @@ func (o *InitOptions) Run() error {
 	if configExists {
 		log.Warn().Str("path", cs.GetFilepath()).Msg("config file already exists; skipping creation")
 	} else {
-		newCluster, err := config.NewDefaultClusterWithCatalog(o.cwd, o.catalogOptions)
+		defaultCfg, err := config.NewDefaultConfigWithCatalog(o.cwd, o.catalogOptions)
 		if err != nil {
-			return fmt.Errorf("create cluster: %w", err)
+			return fmt.Errorf("create config: %w", err)
 		}
 
 		if o.local {
-			localmode.ApplyClusterProfile(&newCluster, localmode.DefaultDNSName("test-cluster", localmode.DefaultProjectStage))
-			newCluster.Name = "test-cluster"
-			newCluster.Stage = localmode.DefaultProjectStage
+			localmode.ApplyClusterProfile(&defaultCfg.Hub, localmode.DefaultDNSName("test-cluster", localmode.DefaultProjectStage))
+			defaultCfg.Hub.Name = "test-cluster"
+			defaultCfg.Hub.Stage = localmode.DefaultProjectStage
 		}
-		clusterName = newCluster.Name
+		clusterName = defaultCfg.Hub.Name
 
-		cs.GetConfig().Clusters = []config.Cluster{newCluster}
+		cs.GetConfig().Hub = defaultCfg.Hub
+		cs.GetConfig().GitOps = defaultCfg.GitOps
 		o.applyBootstrapCatalogOverride(cs.GetConfig())
 
 		if err := cs.SaveToFile(); err != nil {

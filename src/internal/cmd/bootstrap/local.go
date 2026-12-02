@@ -451,13 +451,7 @@ func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error
 		return fmt.Errorf("load config for local profile update: %w", err)
 	}
 
-	var clusterConfig *config.Cluster
-	for i := range configStore.GetConfig().Clusters {
-		if configStore.GetConfig().Clusters[i].Name == opts.ClusterName {
-			clusterConfig = &configStore.GetConfig().Clusters[i]
-			break
-		}
-	}
+	clusterConfig := configStore.GetConfig().FindCluster(opts.ClusterName)
 	if clusterConfig == nil {
 		return fmt.Errorf("cluster %q not found in config file %q", opts.ClusterName, opts.ConfigFilePath)
 	}
@@ -1156,17 +1150,22 @@ middleware:
 }
 
 func localProjectSourceRepos(opts *Options) []string {
-	repos := []string{
-		opts.ClusterConfig.ArgoCD.Repo.Git.Components.URL,
-		opts.ClusterConfig.ArgoCD.Repo.Git.Configs.URL,
+	repos := []string{}
+	if opts.GitOps != nil && opts.GitOps.Repo.Git != nil {
+		repos = append(repos,
+			opts.GitOps.Repo.Git.Components.URL,
+			opts.GitOps.Repo.Git.Configs.URL,
+		)
+	}
+	repos = append(repos,
 		"https://charts.external-secrets.io/",
 		"https://charts.jetstack.io",
 		"https://prometheus-community.github.io/helm-charts",
 		"ghcr.io/traefik/helm",
 		"oci://ghcr.io/traefik/helm",
-	}
-	if opts.ClusterConfig.ArgoCD.HelmRepo != nil && strings.TrimSpace(opts.ClusterConfig.ArgoCD.HelmRepo.URL) != "" {
-		repos = append(repos, opts.ClusterConfig.ArgoCD.HelmRepo.URL)
+	)
+	if opts.GitOps != nil && opts.GitOps.HelmRepo != nil && strings.TrimSpace(opts.GitOps.HelmRepo.URL) != "" {
+		repos = append(repos, opts.GitOps.HelmRepo.URL)
 	}
 
 	seen := make(map[string]struct{}, len(repos))

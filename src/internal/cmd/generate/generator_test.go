@@ -53,12 +53,14 @@ func TestBuildEnabledServiceTemplatePathPredicate_AlwaysIncludesBootstrapService
 
 func TestBuildTemplateContext_IncludesEmptyHelmRepoWhenUnconfigured(t *testing.T) {
 	context, err := buildTemplateContext(config.Cluster{
-		ArgoCD: &config.ArgoCD{
+		Type: config.Hub,
+	}, buildContext{
+		GitOps: &config.GitOps{
 			Repo: config.RepoProto{
 				Git: &config.RepoType{},
 			},
 		},
-	}, buildContext{})
+	})
 
 	if !assert.NoError(t, err) {
 		return
@@ -105,4 +107,118 @@ func TestBuildEnabledServiceTemplatePathPredicate_SkipsHubOnlyBootstrapServiceFo
 
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "cluster-credential-rotator", "values.generated.yaml.tplt")))
+}
+
+func TestBuildTemplateContext_IncludesGitOpsNamespace(t *testing.T) {
+	context, err := buildTemplateContext(config.Cluster{
+		Name: "test-hub",
+		Type: config.Hub,
+	}, buildContext{
+		GitOps: &config.GitOps{
+			Engine:      config.GitOpsEngineArgoCD,
+			SelfManaged: config.ArgoCDSelfManagedEnabled,
+			Repo: config.RepoProto{
+				Git: &config.RepoType{
+					Configs: config.Repository{
+						URL: "https://git.example.com/configs.git",
+					},
+				},
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	gitops, ok := context["gitops"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "argocd", gitops["engine"])
+	assert.Equal(t, "enabled", gitops["selfManaged"])
+}
+
+func TestBuildTemplateContext_SynthesizesClusterArgoCDFromGitOps(t *testing.T) {
+	context, err := buildTemplateContext(config.Cluster{
+		Name: "test-hub",
+		Type: config.Hub,
+	}, buildContext{
+		GitOps: &config.GitOps{
+			Engine:      config.GitOpsEngineArgoCD,
+			SelfManaged: config.ArgoCDSelfManagedEnabled,
+			Repo: config.RepoProto{
+				Git: &config.RepoType{
+					Configs: config.Repository{
+						URL: "https://git.example.com/configs.git",
+					},
+				},
+			},
+		},
+	})
+
+	require.NoError(t, err)
+	cluster, ok := context["cluster"].(map[string]any)
+	require.True(t, ok)
+	argocd, ok := cluster["argocd"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "enabled", argocd["selfManaged"])
+	repo, ok := argocd["repo"].(map[string]any)
+	require.True(t, ok)
+	git, ok := repo["git"].(map[string]any)
+	require.True(t, ok)
+	configs, ok := git["configs"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "https://git.example.com/configs.git", configs["url"])
+	assert.Equal(t, config.Hub, cluster["type"])
+}
+
+func TestBuildTemplateContext_IncludesSpokesAndGitOpsOverrides(t *testing.T) {
+	spoke := config.SpokeCluster{
+		Cluster: config.Cluster{
+			Name:    "spoke-staging",
+			Type:    config.Spoke,
+			Stage:   "staging",
+			DNSName: "spoke-staging.example.com",
+		},
+		GitOpsOverrides: &config.GitOpsOverrides{
+			TargetRevision: "stage-branch",
+			Path:           "clusters/spoke-staging",
+		},
+	}
+
+	hubCtx, err := buildTemplateContext(config.Cluster{
+		Name: "test-hub",
+		Type: config.Hub,
+	}, buildContext{
+		Spokes: []config.SpokeCluster{spoke},
+		GitOps: &config.GitOps{
+			Engine:      config.GitOpsEngineArgoCD,
+			SelfManaged: config.GitOpsSelfManagedEnabled,
+			Repo: config.RepoProto{
+				Git: &config.RepoType{
+					Configs: config.Repository{URL: "https://git.example.com/configs.git", TargetRevision: "main"},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	spokes, ok := hubCtx["spokes"].([]any)
+	require.True(t, ok)
+	require.Len(t, spokes, 1)
+	spoke0, ok := spokes[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "spoke-staging", spoke0["name"])
+	assert.Equal(t, config.Spoke, spoke0["type"])
+	overrides, ok := spoke0["gitopsOverrides"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "stage-branch", overrides["targetRevision"])
+	assert.Equal(t, "clusters/spoke-staging", overrides["path"])
+
+	spokeCtx, err := buildTemplateContext(spoke.Cluster, buildContext{
+		GitOpsOverrides: spoke.GitOpsOverrides,
+	})
+	require.NoError(t, err)
+	spokeCluster := spokeCtx["cluster"].(map[string]any)
+	assert.Equal(t, config.Spoke, spokeCluster["type"])
+	spokeOverrides, ok := spokeCluster["gitopsOverrides"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "stage-branch", spokeOverrides["targetRevision"])
+	assert.Equal(t, "clusters/spoke-staging", spokeOverrides["path"])
 }

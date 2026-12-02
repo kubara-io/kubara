@@ -102,33 +102,35 @@ func (cs *ConfigStore) loadLegacy(raw map[string]any) error {
 		return fmt.Errorf("decode config: %w", err)
 	}
 
-	normalizeDisabledTerraform(cs.config)
+	deriveClusterTypes(cs.config)
+	applyConfigDefaults(cs.config)
+	populateDeprecatedFields(cs.config)
 	stripBootstrapServices(cs.config)
 	ensureClusterServices(cs.config)
 	return nil
 }
 
 func ensureClusterServices(cfg *Config) {
-	for i := range cfg.Clusters {
-		if cfg.Clusters[i].Services == nil {
-			cfg.Clusters[i].Services = service.Services{}
+	for cluster := range cfg.AllClusters() {
+		if cluster.Services == nil {
+			cluster.Services = service.Services{}
 		}
 	}
 }
 
-func normalizeDisabledTerraform(cfg *Config) {
-	for index := range cfg.Clusters {
-		if terraform := cfg.Clusters[index].Terraform; terraform != nil && terraform.Provider == TerraformProviderNone {
-			cfg.Clusters[index].Terraform = nil
+func applyDisabledTerraformDefaults(cfg *Config) {
+	for cluster := range cfg.AllClusters() {
+		if terraform := cluster.Terraform; terraform != nil && terraform.Provider == TerraformProviderNone {
+			cluster.Terraform = nil
 		}
 	}
 }
 
 func stripBootstrapServices(cfg *Config) {
-	for i := range cfg.Clusters {
-		for name := range cfg.Clusters[i].Services {
+	for cluster := range cfg.AllClusters() {
+		for name := range cluster.Services {
 			if catalog.IsBootstrapService(name) {
-				delete(cfg.Clusters[i].Services, name)
+				delete(cluster.Services, name)
 			}
 		}
 	}
@@ -146,49 +148,53 @@ func (cs *ConfigStore) DynamicJSONSchema() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(cs.config.Clusters) == 0 {
+	if cs.config.Hub.Name == "" && len(cs.config.Spokes) == 0 {
 		return schema, nil
 	}
 	spec := schema["properties"].(map[string]any)["spec"].(map[string]any)
-	clusters := spec["properties"].(map[string]any)["clusters"].(map[string]any)
-	item := clusters["items"].(map[string]any)
-	branches := make([]any, 0, len(cs.config.Clusters))
-	for _, cluster := range cs.config.Clusters {
-		encoded, err := json.Marshal(item)
+	specProperties := spec["properties"].(map[string]any)
+
+	if cs.config.Hub.Name != "" {
+		hubSchema := specProperties["hub"].(map[string]any)
+		cat, err := cs.GetCatalogForCluster(cs.config.Hub)
 		if err != nil {
-			return nil, fmt.Errorf("clone cluster schema: %w", err)
-		}
-		var branch map[string]any
-		if err := json.Unmarshal(encoded, &branch); err != nil {
-			return nil, fmt.Errorf("decode cluster schema: %w", err)
-		}
-		cat, err := cs.GetCatalogForCluster(cluster)
-		if err != nil {
-			return nil, fmt.Errorf("load catalog for cluster %q: %w", cluster.Name, err)
+			return nil, fmt.Errorf("load catalog for cluster %q: %w", cs.config.Hub.Name, err)
 		}
 		services, err := buildServicesSchema(cat.UserConfigurableServices())
 		if err != nil {
-			return nil, fmt.Errorf("build services schema for cluster %q: %w", cluster.Name, err)
+			return nil, fmt.Errorf("build services schema for cluster %q: %w", cs.config.Hub.Name, err)
 		}
-		properties := branch["properties"].(map[string]any)
-		properties["name"].(map[string]any)["const"] = cluster.Name
-		properties["services"] = services
-		if cluster.Type == Hub {
-			required, _ := branch["required"].([]any)
-			hasArgoCD := false
-			for _, req := range required {
-				if req == "argocd" {
-					hasArgoCD = true
-					break
-				}
-			}
-			if !hasArgoCD {
-				branch["required"] = append(required, "argocd")
-			}
-		}
-		branches = append(branches, branch)
+		hubSchema["properties"].(map[string]any)["services"] = services
 	}
-	clusters["items"] = map[string]any{"oneOf": branches}
+
+	if len(cs.config.Spokes) > 0 {
+		spokes := specProperties["spokes"].(map[string]any)
+		item := spokes["items"].(map[string]any)
+		branches := make([]any, 0, len(cs.config.Spokes))
+		for _, spoke := range cs.config.Spokes {
+			encoded, err := json.Marshal(item)
+			if err != nil {
+				return nil, fmt.Errorf("clone cluster schema: %w", err)
+			}
+			var branch map[string]any
+			if err := json.Unmarshal(encoded, &branch); err != nil {
+				return nil, fmt.Errorf("decode cluster schema: %w", err)
+			}
+			cat, err := cs.GetCatalogForCluster(spoke.Cluster)
+			if err != nil {
+				return nil, fmt.Errorf("load catalog for cluster %q: %w", spoke.Name, err)
+			}
+			services, err := buildServicesSchema(cat.UserConfigurableServices())
+			if err != nil {
+				return nil, fmt.Errorf("build services schema for cluster %q: %w", spoke.Name, err)
+			}
+			properties := branch["properties"].(map[string]any)
+			properties["name"].(map[string]any)["const"] = spoke.Name
+			properties["services"] = services
+			branches = append(branches, branch)
+		}
+		spokes["items"] = map[string]any{"oneOf": branches}
+	}
 	return schema, nil
 }
 
@@ -340,26 +346,26 @@ func buildServiceNetworkingSchema() map[string]any {
 }
 
 func (cs *ConfigStore) ApplyServiceCatalogDefaults() error {
-	for i := range cs.config.Clusters {
-		cat, err := cs.GetCatalogForCluster(cs.config.Clusters[i])
+	deriveClusterTypes(cs.config)
+	for cluster := range cs.config.AllClusters() {
+		cat, err := cs.GetCatalogForCluster(*cluster)
 		if err != nil {
-			return fmt.Errorf("load catalog for cluster %q: %w", cs.config.Clusters[i].Name, err)
+			return fmt.Errorf("load catalog for cluster %q: %w", cluster.Name, err)
 		}
 		cat = cat.UserConfigurableServices()
 
-		normalizedServices, err := normalizeServiceNames(cs.config.Clusters[i].Services)
+		normalizedServices, err := normalizeServiceNames(cluster.Services)
 		if err != nil {
-			return fmt.Errorf("normalize services for cluster %q: %w", cs.config.Clusters[i].Name, err)
+			return fmt.Errorf("normalize services for cluster %q: %w", cluster.Name, err)
 		}
-		cs.config.Clusters[i].Services = normalizedServices
+		cluster.Services = normalizedServices
 
-		for name := range cs.config.Clusters[i].Services {
+		for name := range cluster.Services {
 			if catalog.IsBootstrapService(name) {
-				delete(cs.config.Clusters[i].Services, name)
+				delete(cluster.Services, name)
 			}
 		}
 
-		cluster := cs.config.Clusters[i]
 		if cluster.Services == nil {
 			cluster.Services = make(service.Services, len(cat.Services))
 		}
@@ -409,8 +415,6 @@ func (cs *ConfigStore) ApplyServiceCatalogDefaults() error {
 			existing.Config = cfg
 			cluster.Services[name] = existing
 		}
-
-		cs.config.Clusters[i] = cluster
 	}
 
 	return nil

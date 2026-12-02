@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"iter"
 	"slices"
 
 	"github.com/kubara-io/kubara/internal/service"
@@ -15,6 +16,7 @@ const (
 	ConfigVersionV1Alpha4 = "v1alpha4"
 	ConfigVersionV1Alpha5 = "v1alpha5"
 	ConfigVersionV1Alpha6 = "v1alpha6"
+	ConfigVersionV1Alpha7 = "v1alpha7"
 )
 
 const (
@@ -58,31 +60,110 @@ type PlatformSetup struct {
 }
 
 // Config is the root of the configuration structure.
-// +kubebuilder:validation:XValidation:rule="self.clusters.size() == 0 || self.clusters.filter(c, c.type == 'hub').size() == 1",message="exactly one cluster must be of type hub"
+// +kubebuilder:validation:XValidation:rule="!has(self.spokes) || self.spokes.all(s, s.name != self.hub.name)",message="spoke cluster names must not duplicate the hub cluster name"
 type Config struct {
 	// BootstrapCatalog is the global bootstrap catalog reference.
 	// +kubebuilder:validation:MinLength=1
 	// +optional
-	BootstrapCatalog *string `json:"bootstrapCatalog,omitempty" yaml:"bootstrapCatalog,omitempty"`
+	BootstrapCatalog *string `json:"bootstrapCatalog,omitempty"`
 
-	// Clusters defines the list of Kubernetes clusters managed by the platform.
+	// GitOps defines the GitOps engine and repository tracking configuration.
+	GitOps *GitOps `json:"gitops"`
+
+	// Hub defines the configuration for the single hub cluster.
+	Hub Cluster `json:"hub"`
+
+	// Spokes defines the list of spoke Kubernetes clusters managed from the hub.
 	// +listType=map
 	// +listMapKey=name
-	Clusters []Cluster `json:"clusters" yaml:"clusters"`
+	// +optional
+	Spokes []SpokeCluster `json:"spokes,omitempty"`
+}
+
+// AllClusters yields pointers to the hub cluster followed by all spoke clusters.
+func (c *Config) AllClusters() iter.Seq[*Cluster] {
+	return func(yield func(*Cluster) bool) {
+		if c == nil {
+			return
+		}
+		if !yield(&c.Hub) {
+			return
+		}
+		for i := range c.Spokes {
+			if !yield(&c.Spokes[i].Cluster) {
+				return
+			}
+		}
+	}
+}
+
+// FindCluster returns a pointer to the cluster with the given name, or nil if not found.
+func (c *Config) FindCluster(name string) *Cluster {
+	if c == nil {
+		return nil
+	}
+	if c.Hub.Name == name {
+		return &c.Hub
+	}
+	for i := range c.Spokes {
+		if c.Spokes[i].Name == name {
+			return &c.Spokes[i].Cluster
+		}
+	}
+	return nil
+}
+
+// GitOpsEngine identifies the GitOps controller engine.
+type GitOpsEngine string
+
+const (
+	GitOpsEngineArgoCD GitOpsEngine = "argocd"
+)
+
+type GitOpsSelfManagedStatus string
+
+const (
+	GitOpsSelfManagedEnabled  GitOpsSelfManagedStatus = "enabled"
+	GitOpsSelfManagedDisabled GitOpsSelfManagedStatus = "disabled"
+)
+
+// GitOps defines top-level GitOps configuration.
+type GitOps struct {
+	// Engine specifies the GitOps engine implementation.
+	// +kubebuilder:default=argocd
+	// +kubebuilder:validation:Enum=argocd
+	// +optional
+	Engine GitOpsEngine `json:"engine,omitempty"`
+
+	// SelfManaged indicates whether the GitOps engine should be self-managed by the platform.
+	// +kubebuilder:default=enabled
+	// +kubebuilder:validation:Enum=enabled;disabled
+	// +optional
+	SelfManaged GitOpsSelfManagedStatus `json:"selfManaged,omitempty"`
+
+	// Repo configures the Git or OCI repository sources.
+	Repo RepoProto `json:"repo"`
+
+	// HelmRepo configures an optional Helm chart repository.
+	// +optional
+	HelmRepo *HelmRepository `json:"helmRepo,omitempty"`
+
+	// ClusterSecrets configures spoke cluster credential provisioning into the GitOps engine.
+	// +optional
+	ClusterSecrets ClusterSecrets `json:"clusterSecrets,omitempty"`
 }
 
 // Cluster defines the configuration for a single Kubernetes cluster.
-// +kubebuilder:validation:XValidation:rule="(has(self.type) && self.type == 'spoke') || has(self.argocd)",message="argocd is required when type is hub"
 type Cluster struct {
 	// Name is the unique identifier for the cluster.
 	// +kubebuilder:validation:MinLength=1
 	Name string `json:"name"`
 
 	// Type specifies whether this cluster is a hub or spoke cluster.
-	// +kubebuilder:default=hub
-	// +kubebuilder:validation:Enum=hub;spoke
-	// +optional
-	Type string `json:"type,omitempty"`
+	// Omitted from persisted config (derived from its location under spec.hub vs spec.spokes),
+	// and used at runtime for bootstrap dispatch, catalog service filtering, CLI output, and
+	// template rendering (emitted via MarshalJSON).
+	Type string `json:"-"`
 
 	// Stage is the deployment environment stage (e.g., dev, staging, prod).
 	// +kubebuilder:default=dev
@@ -91,7 +172,7 @@ type Cluster struct {
 	Stage string `json:"stage,omitempty"`
 
 	// Deprecated: use Networking.Ingress.ClassName. Retained for older catalogs.
-	IngressClassName string `json:"-" yaml:"-"`
+	IngressClassName string `json:"-"`
 
 	// Networking configures routing settings consumed by catalog templates.
 	// +optional
@@ -115,10 +196,6 @@ type Cluster struct {
 	// +optional
 	Terraform *Terraform `json:"terraform,omitempty"`
 
-	// ArgoCD configures the Argo CD deployment and repository settings for the cluster.
-	// +optional
-	ArgoCD *ArgoCD `json:"argocd,omitempty"`
-
 	// Catalogs specifies additional catalog references available to this cluster.
 	// +optional
 	Catalogs []string `json:"catalogs,omitempty"`
@@ -133,11 +210,49 @@ func (c Cluster) MarshalJSON() ([]byte, error) {
 	type Alias Cluster
 	return json.Marshal(&struct {
 		Alias
+		Type             string `json:"type,omitempty"`
 		IngressClassName string `json:"ingressClassName,omitempty"`
 	}{
 		Alias:            Alias(c),
+		Type:             c.Type,
 		IngressClassName: c.IngressClassName,
 	})
+}
+
+// SpokeCluster defines the configuration for a spoke Kubernetes cluster managed from the hub.
+type SpokeCluster struct {
+	Cluster `json:",inline"`
+
+	// GitOpsOverrides allows overriding selected top-level GitOps settings for this spoke cluster.
+	// +optional
+	GitOpsOverrides *GitOpsOverrides `json:"gitopsOverrides,omitempty"`
+}
+
+func (s SpokeCluster) MarshalJSON() ([]byte, error) {
+	type Alias Cluster
+	return json.Marshal(&struct {
+		Alias
+		Type             string           `json:"type,omitempty"`
+		IngressClassName string           `json:"ingressClassName,omitempty"`
+		GitOpsOverrides  *GitOpsOverrides `json:"gitopsOverrides,omitempty"`
+	}{
+		Alias:            Alias(s.Cluster),
+		Type:             s.Type,
+		IngressClassName: s.IngressClassName,
+		GitOpsOverrides:  s.GitOpsOverrides,
+	})
+}
+
+// GitOpsOverrides allows a spoke cluster to override selected top-level GitOps settings.
+type GitOpsOverrides struct {
+	// TargetRevision overrides the Git branch, tag, or commit tracked for this spoke cluster.
+	// +kubebuilder:validation:MinLength=1
+	// +optional
+	TargetRevision string `json:"targetRevision,omitempty"`
+
+	// Path overrides the repository subdirectory path for this spoke cluster.
+	// +optional
+	Path string `json:"path,omitempty"`
 }
 
 // ClusterNetworking contains the shared routing inputs for catalog templates.
@@ -217,13 +332,6 @@ type DNS struct {
 	Email string `json:"email"`
 }
 
-type ArgoCDSelfManagedStatus string
-
-const (
-	ArgoCDSelfManagedEnabled  ArgoCDSelfManagedStatus = "enabled"
-	ArgoCDSelfManagedDisabled ArgoCDSelfManagedStatus = "disabled"
-)
-
 type GitAuthMode string
 
 const (
@@ -231,27 +339,6 @@ const (
 	GitAuthModeSSH       GitAuthMode = "ssh"
 	GitAuthModeGitHubApp GitAuthMode = "github-app"
 )
-
-// ArgoCD defines configuration for Argo CD cluster integration and repository tracking.
-type ArgoCD struct {
-	// SelfManaged indicates whether Argo CD should own its own Application and can
-	// update itself based on a Git state.
-	// +kubebuilder:default=enabled
-	// +kubebuilder:validation:Enum=enabled;disabled
-	// +optional
-	SelfManaged ArgoCDSelfManagedStatus `json:"selfManaged,omitempty"`
-
-	// Repo configures the Git or OCI repository sources for Argo CD applications.
-	Repo RepoProto `json:"repo"`
-
-	// HelmRepo configures an optional Helm chart repository for Argo CD.
-	// +optional
-	HelmRepo *HelmRepository `json:"helmRepo,omitempty"`
-
-	// ClusterSecrets configures spoke cluster credential provisioning into Argo CD.
-	// +optional
-	ClusterSecrets ClusterSecrets `json:"clusterSecrets,omitempty"`
-}
 
 type ClusterSecretsProvider string
 

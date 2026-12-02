@@ -33,21 +33,23 @@ type Options struct {
 }
 
 type buildContext struct {
-	Catalog  catalog.Catalog
-	Clusters []config.Cluster
+	Catalog         catalog.Catalog
+	Spokes          []config.SpokeCluster
+	GitOps          *config.GitOps
+	GitOpsOverrides *config.GitOpsOverrides
 }
 
-// getSpokeClusters returns a list of all spoke Clusters of a given cluster list
-func getSpokeClusters(clusters []config.Cluster) ([]map[string]any, error) {
-	spokeMaps := make([]map[string]any, 0)
-	for _, cluster := range clusters {
-		if cluster.Type != config.Spoke {
-			continue
+// getSpokeClusters returns a list of all spoke clusters formatted for template rendering.
+func getSpokeClusters(spokes []config.SpokeCluster) ([]map[string]any, error) {
+	spokeMaps := make([]map[string]any, 0, len(spokes))
+	for _, spoke := range spokes {
+		if spoke.Type == "" {
+			spoke.Type = config.Spoke
 		}
 
-		spokeMap, err := toJSONMap(cluster)
+		spokeMap, err := toJSONMap(spoke)
 		if err != nil {
-			return nil, fmt.Errorf("convert spoke %q to map: %w", cluster.Name, err)
+			return nil, fmt.Errorf("convert spoke %q to map: %w", spoke.Name, err)
 		}
 		spokeMaps = append(spokeMaps, spokeMap)
 	}
@@ -61,19 +63,37 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 	if err != nil {
 		return nil, fmt.Errorf("convert cluster config to map: %w", err)
 	}
+	if bctx.GitOpsOverrides != nil {
+		overridesMap, err := toJSONMap(bctx.GitOpsOverrides)
+		if err != nil {
+			return nil, fmt.Errorf("convert gitopsOverrides for cluster %q to map: %w", cluster.Name, err)
+		}
+		clusterMap["gitopsOverrides"] = overridesMap
+	}
 	if cluster.Terraform == nil {
 		clusterMap["terraform"] = map[string]any{
 			"provider": config.TerraformProviderNone,
 		}
 	}
-	if cluster.ArgoCD != nil {
-		argocd, ok := clusterMap["argocd"].(map[string]any)
-		if !ok {
+	if cluster.Type != config.Spoke {
+		if bctx.GitOps == nil {
 			return nil, fmt.Errorf("convert Argo CD config for cluster %q to map", cluster.Name)
+		}
+		// Synthesize cluster.argocd in the template context for backwards compatibility with older catalogs.
+		legacyArgoCD := &config.ArgoCD{
+			SelfManaged:    bctx.GitOps.SelfManaged,
+			Repo:           bctx.GitOps.Repo,
+			HelmRepo:       bctx.GitOps.HelmRepo,
+			ClusterSecrets: bctx.GitOps.ClusterSecrets,
+		}
+		argocd, err := toJSONMap(legacyArgoCD)
+		if err != nil {
+			return nil, fmt.Errorf("convert Argo CD config for cluster %q to map: %w", cluster.Name, err)
 		}
 		if _, configured := argocd["helmRepo"]; !configured {
 			argocd["helmRepo"] = map[string]any{"url": ""}
 		}
+		clusterMap["argocd"] = argocd
 	}
 
 	data := libtemplate.NewData()
@@ -83,8 +103,20 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 	if err := data.Namespace("catalog", resolveCatalog(bctx.Catalog)); err != nil {
 		return nil, err
 	}
+	if bctx.GitOps != nil {
+		gitopsMap, err := toJSONMap(bctx.GitOps)
+		if err != nil {
+			return nil, fmt.Errorf("convert GitOps config to map: %w", err)
+		}
+		if _, configured := gitopsMap["helmRepo"]; !configured {
+			gitopsMap["helmRepo"] = map[string]any{"url": ""}
+		}
+		if err := data.Namespace("gitops", gitopsMap); err != nil {
+			return nil, err
+		}
+	}
 	if cluster.Type == config.Hub {
-		spokes, err := getSpokeClusters(bctx.Clusters)
+		spokes, err := getSpokeClusters(bctx.Spokes)
 		if err != nil {
 			return nil, err
 		}
@@ -282,7 +314,21 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 	resultIndex := make(map[string]int)
 	resultCluster := make(map[string]string)
 
-	for _, cluster := range cnf.Clusters {
+	type clusterTarget struct {
+		cluster         config.Cluster
+		gitopsOverrides *config.GitOpsOverrides
+	}
+	targets := make([]clusterTarget, 0, 1+len(cnf.Spokes))
+	targets = append(targets, clusterTarget{cluster: cnf.Hub})
+	for _, spoke := range cnf.Spokes {
+		targets = append(targets, clusterTarget{
+			cluster:         spoke.Cluster,
+			gitopsOverrides: spoke.GitOpsOverrides,
+		})
+	}
+
+	for _, target := range targets {
+		cluster := target.cluster
 		if cluster.Name != filepath.Base(cluster.Name) || cluster.Name == "." || cluster.Name == ".." {
 			return nil, fmt.Errorf("cluster name %q must be a path-safe name", cluster.Name)
 		}
@@ -292,8 +338,10 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 		}
 
 		tmplContext, err := buildTemplateContext(cluster, buildContext{
-			Catalog:  cat,
-			Clusters: cnf.Clusters,
+			Catalog:         cat,
+			Spokes:          cnf.Spokes,
+			GitOps:          cnf.GitOps,
+			GitOpsOverrides: target.gitopsOverrides,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("build template context for cluster %q: %w", cluster.Name, err)

@@ -50,15 +50,34 @@ func CreateTestConfig(t *testing.T, dir string, clusters ...config.Cluster) stri
 
 	configPath := filepath.Join(dir, "config.yaml")
 
+	var hub config.Cluster
+	var spokes []config.SpokeCluster
 	for i := range clusters {
 		if len(clusters[i].Catalogs) == 0 {
 			clusters[i].Catalogs = []string{testGeneralCatalogPath}
+		}
+		if clusters[i].Type == config.Spoke {
+			spokes = append(spokes, config.SpokeCluster{Cluster: clusters[i]})
+		} else {
+			hub = clusters[i]
 		}
 	}
 
 	cfg := config.Config{
 		BootstrapCatalog: &testBootstrapCatalogPath,
-		Clusters:         clusters,
+		GitOps: &config.GitOps{
+			Engine:      config.GitOpsEngineArgoCD,
+			SelfManaged: config.GitOpsSelfManagedEnabled,
+			Repo: config.RepoProto{
+				AuthMode: config.GitAuthModeHTTPS,
+				Git: &config.RepoType{
+					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
+					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
+				},
+			},
+		},
+		Hub:    hub,
+		Spokes: spokes,
 	}
 
 	// Convert to YAML
@@ -74,20 +93,10 @@ func CreateTestConfig(t *testing.T, dir string, clusters ...config.Cluster) stri
 func CreateTestCluster(t *testing.T) config.Cluster {
 	t.Helper()
 	return config.Cluster{
-		Name:    "missing-terraform-cluster",
-		Stage:   "dev",
-		Type:    "hub",
-		DNSName: "test.example.com",
-		ArgoCD: &config.ArgoCD{
-			SelfManaged: config.ArgoCDSelfManagedEnabled,
-			Repo: config.RepoProto{
-				AuthMode: config.GitAuthModeHTTPS,
-				Git: &config.RepoType{
-					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
-					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
-				},
-			},
-		},
+		Name:     "missing-terraform-cluster",
+		Stage:    "dev",
+		Type:     "hub",
+		DNSName:  "test.example.com",
 		Catalogs: []string{testGeneralCatalogPath},
 		Services: CreateTestServices(),
 	}

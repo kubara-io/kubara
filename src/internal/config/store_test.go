@@ -21,51 +21,50 @@ import (
 func newValidTestConfig() *Config {
 	return &Config{
 		BootstrapCatalog: testBootstrapCatalogPtr(),
-		Clusters: []Cluster{
-			{
-				Name:  "test-cluster",
-				Stage: "dev",
-				Networking: ClusterNetworking{
-					Type: NetworkingIngress,
-					Ingress: &IngressNetworking{
-						ClassName: "traefik",
+		GitOps: &GitOps{
+			Engine:      GitOpsEngineArgoCD,
+			SelfManaged: ArgoCDSelfManagedEnabled,
+			Repo: RepoProto{
+				AuthMode: GitAuthModeHTTPS,
+				Git: &RepoType{
+					Configs: Repository{
+						URL:            "https://github.com/example/configs.git",
+						TargetRevision: "main",
+					},
+					Components: Repository{
+						URL:            "https://github.com/example/components.git",
+						TargetRevision: "main",
 					},
 				},
-				Type:     "hub",
-				DNSName:  "test-cluster.example.com",
-				Catalogs: testClusterCatalogs(),
-				Terraform: &Terraform{
-					Provider:          "stackit",
-					ProjectID:         "00000000-0000-0000-0000-000000000000",
-					KubernetesType:    "ske",
-					KubernetesVersion: "1.34",
-					DNS: DNS{
-						Name:  "example.com",
-						Email: "admin@example.com",
-					},
+			},
+			ClusterSecrets: ClusterSecrets{
+				Provider: ClusterSecretsProviderAutoRotator,
+			},
+		},
+		Hub: Cluster{
+			Name:  "test-cluster",
+			Stage: "dev",
+			Networking: ClusterNetworking{
+				Type: NetworkingIngress,
+				Ingress: &IngressNetworking{
+					ClassName: "traefik",
 				},
-				ArgoCD: &ArgoCD{
-					SelfManaged: ArgoCDSelfManagedEnabled,
-					Repo: RepoProto{
-						AuthMode: GitAuthModeHTTPS,
-						Git: &RepoType{
-							Configs: Repository{
-								URL:            "https://github.com/example/configs.git",
-								TargetRevision: "main",
-							},
-							Components: Repository{
-								URL:            "https://github.com/example/components.git",
-								TargetRevision: "main",
-							},
-						},
-					},
-					ClusterSecrets: ClusterSecrets{
-						Provider: ClusterSecretsProviderAutoRotator,
-					},
+			},
+			Type:     Hub,
+			DNSName:  "test-cluster.example.com",
+			Catalogs: testClusterCatalogs(),
+			Terraform: &Terraform{
+				Provider:          "stackit",
+				ProjectID:         "00000000-0000-0000-0000-000000000000",
+				KubernetesType:    "ske",
+				KubernetesVersion: "1.34",
+				DNS: DNS{
+					Name:  "example.com",
+					Email: "dns@example.com",
 				},
-				Services: service.Services{
-					"cert-manager": {Status: service.StatusEnabled, Config: service.Config{"clusterIssuer": map[string]any{"name": "letsencrypt-prod", "email": "cert@example.com", "server": "https://acme-v02.api.letsencrypt.org/directory"}}},
-				},
+			},
+			Services: service.Services{
+				"cert-manager": {Status: service.StatusEnabled, Config: service.Config{"clusterIssuer": map[string]any{"name": "letsencrypt-prod", "email": "dns@example.com", "server": "https://acme-v02.api.letsencrypt.org/directory"}}},
 			},
 		},
 	}
@@ -105,8 +104,8 @@ func TestValidateProviderKubernetesTypes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := newValidTestConfig()
-			cfg.Clusters[0].Terraform.Provider = tt.provider
-			cfg.Clusters[0].Terraform.KubernetesType = tt.kubernetesType
+			cfg.Hub.Terraform.Provider = tt.provider
+			cfg.Hub.Terraform.KubernetesType = tt.kubernetesType
 
 			doc, err := platformSetupDocument(cfg, "platform")
 			require.NoError(t, err)
@@ -253,10 +252,10 @@ func TestConfigStore_LoadNetworking(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := newValidTestConfig()
-			cfg.Clusters[0].Networking = tt.networking
-			svc := cfg.Clusters[0].Services["cert-manager"]
+			cfg.Hub.Networking = tt.networking
+			svc := cfg.Hub.Services["cert-manager"]
 			svc.Networking = &service.Networking{Gateway: tt.serviceGateway}
-			cfg.Clusters[0].Services["cert-manager"] = svc
+			cfg.Hub.Services["cert-manager"] = svc
 			dir := t.TempDir()
 			path := filepath.Join(dir, "config.yaml")
 			data, err := platformSetupDocument(cfg, "platform")
@@ -269,14 +268,14 @@ func TestConfigStore_LoadNetworking(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			loaded := store.GetConfig().Clusters[0]
+			loaded := store.GetConfig().Hub
 			wantType := NetworkingIngress
 			if tt.networking.Type != "" {
 				wantType = tt.networking.Type
 			}
 			assert.Equal(t, wantType, loaded.Networking.Type)
 			// Catalog serialization retains the legacy input only when an Ingress block exists.
-			instance := configInstance(t, store.GetConfig())["clusters"].([]any)[0].(map[string]any)
+			instance := configInstance(t, store.GetConfig())["hub"].(map[string]any)
 			if loaded.Networking.Ingress != nil {
 				assert.Equal(t, loaded.Networking.Ingress.ClassName, instance["ingressClassName"])
 			} else {
@@ -287,10 +286,10 @@ func TestConfigStore_LoadNetworking(t *testing.T) {
 			saved, err := os.ReadFile(path)
 			require.NoError(t, err)
 			assert.NotContains(t, string(saved), "ingressClassName:")
-			assert.Equal(t, loaded.IngressClassName, store.GetConfig().Clusters[0].IngressClassName)
+			assert.Equal(t, loaded.IngressClassName, store.GetConfig().Hub.IngressClassName)
 			store = NewConfigStore(dir, path, catalog.LoadOptions{})
 			require.NoError(t, store.Load())
-			assert.Equal(t, loaded.Networking, store.GetConfig().Clusters[0].Networking)
+			assert.Equal(t, loaded.Networking, store.GetConfig().Hub.Networking)
 		})
 	}
 }
@@ -306,12 +305,45 @@ func configInstance(t *testing.T, cfg *Config) map[string]any {
 	return instance
 }
 
+func legacyClustersInstance(t *testing.T, cfg *Config, version string) map[string]any {
+	t.Helper()
+
+	instance := configInstance(t, cfg)
+	hub := instance["hub"].(map[string]any)
+	hub["type"] = Hub
+	if cfg.GitOps != nil {
+		argoBytes, err := json.Marshal(ArgoCD{
+			SelfManaged:    cfg.GitOps.SelfManaged,
+			Repo:           cfg.GitOps.Repo,
+			HelmRepo:       cfg.GitOps.HelmRepo,
+			ClusterSecrets: cfg.GitOps.ClusterSecrets,
+		})
+		require.NoError(t, err)
+		var argoMap map[string]any
+		require.NoError(t, json.Unmarshal(argoBytes, &argoMap))
+		hub["argocd"] = argoMap
+	}
+	clusters := []any{hub}
+	if spokes, ok := instance["spokes"].([]any); ok {
+		for _, item := range spokes {
+			spoke := item.(map[string]any)
+			spoke["type"] = Spoke
+			clusters = append(clusters, spoke)
+		}
+	}
+	delete(instance, "hub")
+	delete(instance, "spokes")
+	delete(instance, "gitops")
+	instance["version"] = version
+	instance["clusters"] = clusters
+	return instance
+}
+
 func TestConfigStore_MigrateIngressClassName(t *testing.T) {
 	cfg := newValidTestConfig()
-	cfg.Clusters[0].Networking = ClusterNetworking{}
-	cfg.Clusters[0].IngressClassName = "custom"
-	rawConfig := configInstance(t, cfg)
-	rawConfig["version"] = ConfigVersionV1Alpha5
+	cfg.Hub.Networking = ClusterNetworking{}
+	cfg.Hub.IngressClassName = "custom"
+	rawConfig := legacyClustersInstance(t, cfg, ConfigVersionV1Alpha5)
 	delete(rawConfig["clusters"].([]any)[0].(map[string]any), "networking")
 	data, err := yaml.Marshal(rawConfig)
 	require.NoError(t, err)
@@ -320,7 +352,7 @@ func TestConfigStore_MigrateIngressClassName(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, data, 0600))
 	store := NewConfigStore(dir, path, catalog.LoadOptions{})
 	require.NoError(t, store.Load())
-	cluster := store.GetConfig().Clusters[0]
+	cluster := store.GetConfig().Hub
 	assert.Equal(t, NetworkingIngress, cluster.Networking.Type)
 	assert.Equal(t, "custom", cluster.Networking.Ingress.ClassName)
 	assert.Equal(t, "custom", cluster.IngressClassName)
@@ -329,13 +361,13 @@ func TestConfigStore_MigrateIngressClassName(t *testing.T) {
 	assert.NotContains(t, string(saved), "ingressClassName:")
 	store = NewConfigStore(dir, path, catalog.LoadOptions{})
 	require.NoError(t, store.Load())
-	assert.Equal(t, "custom", store.GetConfig().Clusters[0].IngressClassName)
+	assert.Equal(t, "custom", store.GetConfig().Hub.IngressClassName)
 
 	// Reintroducing even the same legacy value after migration must fail.
 	var raw map[string]any
 	require.NoError(t, yaml.Unmarshal(saved, &raw))
 	spec := raw["spec"].(map[string]any)
-	spec["clusters"].([]any)[0].(map[string]any)["ingressClassName"] = "custom"
+	spec["hub"].(map[string]any)["ingressClassName"] = "custom"
 	edited, err := yaml.Marshal(raw)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(store.GetFilepath(), edited, 0600))
@@ -351,8 +383,7 @@ func TestConfigStore_RejectReintroducedIngressClassName(t *testing.T) {
 		for _, value := range []any{"custom", "traefik", "", nil} {
 			t.Run(fmt.Sprintf("%s/value_%v", version, value), func(t *testing.T) {
 				cfg := newValidTestConfig()
-				instance := configInstance(t, cfg)
-				instance["version"] = version
+				instance := legacyClustersInstance(t, cfg, version)
 				cluster := instance["clusters"].([]any)[0].(map[string]any)
 				cluster["ingressClassName"] = value
 				// New configs must reject the legacy field even without networking.
@@ -377,8 +408,10 @@ func TestConfigStore_RejectReintroducedIngressClassName(t *testing.T) {
 // Helper function to deep copy a config
 func deepCopyConfig(c *Config) *Config {
 	newConfig := *c
-	newConfig.Clusters = make([]Cluster, len(c.Clusters))
-	copy(newConfig.Clusters, c.Clusters)
+	if len(c.Spokes) > 0 {
+		newConfig.Spokes = make([]SpokeCluster, len(c.Spokes))
+		copy(newConfig.Spokes, c.Spokes)
+	}
 	return &newConfig
 }
 
@@ -452,7 +485,7 @@ clusters:
 				assert.Error(t, err)
 			} else {
 				assert.NoError(t, err)
-				tt.wantConfig.Clusters[0].IngressClassName = tt.wantConfig.Clusters[0].Networking.Ingress.ClassName
+				tt.wantConfig.Hub.IngressClassName = tt.wantConfig.Hub.Networking.Ingress.ClassName
 				assert.Equal(t, tt.wantConfig, cs.GetConfig())
 			}
 		})
@@ -553,49 +586,54 @@ func TestPlatformSetupValidatesCoreConfig(t *testing.T) {
 
 	// Test required field validation
 	invalidConfigMissingField := deepCopyConfig(validConfig)
-	invalidConfigMissingField.Clusters[0].Name = ""
+	invalidConfigMissingField.Hub.Name = ""
 
 	// Test pattern validation (version format)
 	invalidConfigPatternMismatch := deepCopyConfig(validConfig)
-	clonedTerraformPattern := *invalidConfigPatternMismatch.Clusters[0].Terraform
+	clonedTerraformPattern := *invalidConfigPatternMismatch.Hub.Terraform
 	clonedTerraformPattern.KubernetesVersion = "not-a-valid-version"
-	invalidConfigPatternMismatch.Clusters[0].Terraform = &clonedTerraformPattern
-
-	// Test enum validation
-	invalidConfigEnumMismatch := deepCopyConfig(validConfig)
-	invalidConfigEnumMismatch.Clusters[0].Type = "invalid-type"
+	invalidConfigPatternMismatch.Hub.Terraform = &clonedTerraformPattern
 
 	invalidConfigProviderEnumMismatch := deepCopyConfig(validConfig)
-	clonedTerraformProvider := *invalidConfigProviderEnumMismatch.Clusters[0].Terraform
+	clonedTerraformProvider := *invalidConfigProviderEnumMismatch.Hub.Terraform
 	clonedTerraformProvider.Provider = TerraformProvider("unknown")
-	invalidConfigProviderEnumMismatch.Clusters[0].Terraform = &clonedTerraformProvider
+	invalidConfigProviderEnumMismatch.Hub.Terraform = &clonedTerraformProvider
 
 	// Test format validation (email)
 	invalidConfigFormatMismatch := deepCopyConfig(validConfig)
-	clonedTerraform := *invalidConfigFormatMismatch.Clusters[0].Terraform
+	clonedTerraform := *invalidConfigFormatMismatch.Hub.Terraform
 	clonedTerraform.DNS.Email = "not-an-email"
-	invalidConfigFormatMismatch.Clusters[0].Terraform = &clonedTerraform
+	invalidConfigFormatMismatch.Hub.Terraform = &clonedTerraform
 
 	// Terraform is optional at the cluster level
 	validConfigWithoutTerraform := deepCopyConfig(validConfig)
-	validConfigWithoutTerraform.Clusters[0].Terraform = nil
+	validConfigWithoutTerraform.Hub.Terraform = nil
 
 	// But if Terraform is present, its required fields must be set
 	invalidConfigMissingTerraformField := deepCopyConfig(validConfig)
-	clonedTerraformMissing := *invalidConfigMissingTerraformField.Clusters[0].Terraform
+	clonedTerraformMissing := *invalidConfigMissingTerraformField.Hub.Terraform
 	clonedTerraformMissing.ProjectID = ""
-	invalidConfigMissingTerraformField.Clusters[0].Terraform = &clonedTerraformMissing
+	invalidConfigMissingTerraformField.Hub.Terraform = &clonedTerraformMissing
 
-	// Verify that only exactly one hub is allowed
-	invalidConfigTwoHubs := deepCopyConfig(validConfig)
-	secondHub := invalidConfigTwoHubs.Clusters[0]
-	secondHub.Name = "second-hub-cluster"
-	secondHub.DNSName = "second-hub.example.com"
-	secondHub.Type = "hub"
-	invalidConfigTwoHubs.Clusters = append(invalidConfigTwoHubs.Clusters, secondHub)
+	// Spoke name must not collide with hub name
+	invalidConfigSpokeDuplicatesHub := deepCopyConfig(validConfig)
+	duplicateSpoke := SpokeCluster{Cluster: invalidConfigSpokeDuplicatesHub.Hub}
+	duplicateSpoke.DNSName = "spoke-dup.example.com"
+	invalidConfigSpokeDuplicatesHub.Spokes = []SpokeCluster{duplicateSpoke}
 
-	invalidConfigNoHub := deepCopyConfig(validConfig)
-	invalidConfigNoHub.Clusters[0].Type = "spoke"
+	// Valid config with spoke and gitopsOverrides
+	validConfigWithSpokeOverrides := deepCopyConfig(validConfig)
+	spokeWithOverrides := SpokeCluster{
+		Cluster: validConfigWithSpokeOverrides.Hub,
+		GitOpsOverrides: &GitOpsOverrides{
+			TargetRevision: "staging",
+			Path:           "clusters/spoke-1",
+		},
+	}
+	spokeWithOverrides.Name = "spoke-staging"
+	spokeWithOverrides.DNSName = "spoke-staging.example.com"
+	spokeWithOverrides.Terraform = nil
+	validConfigWithSpokeOverrides.Spokes = []SpokeCluster{spokeWithOverrides}
 
 	tests := []struct {
 		name    string
@@ -613,6 +651,11 @@ func TestPlatformSetupValidatesCoreConfig(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name:    "valid_config_with_spoke_and_gitops_overrides",
+			config:  validConfigWithSpokeOverrides,
+			wantErr: false,
+		},
+		{
 			name:    "invalid_config_should_fail_on_missing_required_field",
 			config:  invalidConfigMissingField,
 			wantErr: true,
@@ -620,11 +663,6 @@ func TestPlatformSetupValidatesCoreConfig(t *testing.T) {
 		{
 			name:    "invalid_config_should_fail_on_pattern_mismatch",
 			config:  invalidConfigPatternMismatch,
-			wantErr: true,
-		},
-		{
-			name:    "invalid_config_should_fail_on_enum_mismatch",
-			config:  invalidConfigEnumMismatch,
 			wantErr: true,
 		},
 		{
@@ -643,13 +681,8 @@ func TestPlatformSetupValidatesCoreConfig(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "invalid_config_two_hubs",
-			config:  invalidConfigTwoHubs,
-			wantErr: true,
-		},
-		{
-			name:    "invalid_config_no_hub",
-			config:  invalidConfigNoHub,
+			name:    "invalid_config_spoke_duplicates_hub_name",
+			config:  invalidConfigSpokeDuplicatesHub,
 			wantErr: true,
 		},
 	}
@@ -670,24 +703,20 @@ func TestPlatformSetupValidatesCoreConfig(t *testing.T) {
 
 func TestConfigStore_SaveToFile(t *testing.T) {
 	testConfig := &Config{
-		Clusters: []Cluster{
-			{
-				Name: "prod-cluster",
-				Networking: ClusterNetworking{
-					Type: NetworkingIngress,
-					Ingress: &IngressNetworking{
-						ClassName: "traefik",
-					},
+		Hub: Cluster{
+			Name: "prod-cluster",
+			Networking: ClusterNetworking{
+				Type: NetworkingIngress,
+				Ingress: &IngressNetworking{
+					ClassName: "traefik",
 				},
-				Stage:   "production",
-				Type:    "hub",
-				DNSName: "prod.example.com",
-				Terraform: &Terraform{
-					ProjectID: "00000000-0000-0000-0000-000000000000",
-				},
-				ArgoCD:   &ArgoCD{},
-				Services: service.Services{},
 			},
+			Stage:   "production",
+			DNSName: "prod.example.com",
+			Terraform: &Terraform{
+				ProjectID: "00000000-0000-0000-0000-000000000000",
+			},
+			Services: service.Services{},
 		},
 	}
 
@@ -799,24 +828,24 @@ func TestConfigStore_GetFilepath(t *testing.T) {
 
 func TestConfigStore_LoadAppliesDefaultsPerClusterCatalog(t *testing.T) {
 	cfg := newValidTestConfig()
-	cfg.Clusters[0].Catalogs = []string{testGeneralCatalogPath}
-	cfg.Clusters[0].Services = service.Services{}
+	cfg.Hub.Catalogs = []string{testGeneralCatalogPath}
+	cfg.Hub.Services = service.Services{}
 
-	secondCluster := cfg.Clusters[0]
+	secondCluster := SpokeCluster{Cluster: cfg.Hub}
 	secondCluster.Name = "logging-cluster"
 	secondCluster.DNSName = "logging.example.com"
 	secondCluster.Catalogs = []string{testCustomCatalogPath}
 	secondCluster.Services = service.Services{}
-	secondCluster.Type = "spoke"
-	cfg.Clusters = append(cfg.Clusters, secondCluster)
+	secondCluster.Type = Spoke
+	cfg.Spokes = append(cfg.Spokes, secondCluster)
 
 	cs := createLoadedConfigStore(t, cfg)
 
-	require.Len(t, cs.GetConfig().Clusters, 2)
-	assert.Contains(t, cs.GetConfig().Clusters[0].Services, "cert-manager")
-	assert.NotContains(t, cs.GetConfig().Clusters[0].Services, "loki")
-	assert.Contains(t, cs.GetConfig().Clusters[1].Services, "loki")
-	assert.NotContains(t, cs.GetConfig().Clusters[1].Services, "cert-manager")
+	require.Len(t, cs.GetConfig().Spokes, 1)
+	assert.Contains(t, cs.GetConfig().Hub.Services, "cert-manager")
+	assert.NotContains(t, cs.GetConfig().Hub.Services, "loki")
+	assert.Contains(t, cs.GetConfig().Spokes[0].Services, "loki")
+	assert.NotContains(t, cs.GetConfig().Spokes[0].Services, "cert-manager")
 }
 
 func TestLoadAndValidate_MinimalConfigWithDefaults(t *testing.T) {
@@ -849,9 +878,9 @@ clusters:
 	cs := NewConfigStore(".", configPath, testCatalogLoadOptions())
 	require.NoError(t, cs.Load(), "Load should succeed")
 
-	c := cs.GetConfig().Clusters[0]
+	c := cs.GetConfig().Hub
 	assert.Equal(t, "dev", c.Stage, "Stage should be defaulted")
-	assert.Equal(t, "hub", c.Type, "Type should be defaulted")
+	assert.Equal(t, Hub, c.Type, "Type should be derived from hub location")
 	assert.Equal(t, "traefik", c.Networking.Ingress.ClassName, "IngressClassName should be defaulted")
 	assert.Equal(t, "traefik", c.IngressClassName, "IngressClassName should be defaulted")
 }
@@ -897,7 +926,7 @@ clusters:
 	cs := NewConfigStore(".", configPath, testCatalogLoadOptions())
 	require.NoError(t, cs.Load())
 
-	cluster := cs.GetConfig().Clusters[0]
+	cluster := cs.GetConfig().Hub
 	assert.NotContains(t, cluster.Services, "argo-cd")
 	assert.NotContains(t, cluster.Services, "bootstrap-crds")
 	assert.Contains(t, cluster.Services, "cert-manager")
@@ -906,10 +935,9 @@ clusters:
 
 	reloaded := NewConfigStore(".", configPath, testCatalogLoadOptions())
 	require.NoError(t, reloaded.Load())
-	require.Len(t, reloaded.GetConfig().Clusters, 1)
-	assert.NotContains(t, reloaded.GetConfig().Clusters[0].Services, "argo-cd")
-	assert.NotContains(t, reloaded.GetConfig().Clusters[0].Services, "bootstrap-crds")
-	assert.Contains(t, reloaded.GetConfig().Clusters[0].Services, "cert-manager")
+	assert.NotContains(t, reloaded.GetConfig().Hub.Services, "argo-cd")
+	assert.NotContains(t, reloaded.GetConfig().Hub.Services, "bootstrap-crds")
+	assert.Contains(t, reloaded.GetConfig().Hub.Services, "cert-manager")
 }
 
 func TestLoadAndValidate_TerraformProviderNoneDisablesTerraform(t *testing.T) {
@@ -939,8 +967,8 @@ clusters:
 	cs := NewConfigStore(".", configPath, testCatalogLoadOptions())
 	require.NoError(t, cs.Load())
 
-	require.Len(t, cs.GetConfig().Clusters, 1)
-	assert.Nil(t, cs.GetConfig().Clusters[0].Terraform)
+	assert.Equal(t, "helm-only-cluster", cs.GetConfig().Hub.Name)
+	assert.Nil(t, cs.GetConfig().Hub.Terraform)
 }
 
 func TestPlatformSetup_Networking(t *testing.T) {
@@ -958,7 +986,9 @@ func TestPlatformSetup_Networking(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			instance := configInstance(t, newValidTestConfig())
-			instance["clusters"].([]any)[0].(map[string]any)[tt.field] = tt.value
+			hub := instance["hub"].(map[string]any)
+			delete(hub, "type")
+			hub[tt.field] = tt.value
 			document := map[string]any{
 				"apiVersion": PlatformSetupAPIVersion,
 				"kind":       PlatformSetupKind,
@@ -993,8 +1023,7 @@ func TestConfigStore_LoadRejectsUnknownNetworkingFields(t *testing.T) {
 		{name: "valid ingress and arbitrary annotations", networking: map[string]any{"type": "ingress", "ingress": map[string]any{"className": "custom"}}, serviceNetworking: map[string]any{"annotations": map[string]any{"example.com/key": "value"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			raw := configInstance(t, newValidTestConfig())
-			raw["version"] = ConfigVersionV1Alpha6
+			raw := legacyClustersInstance(t, newValidTestConfig(), ConfigVersionV1Alpha6)
 			cluster := raw["clusters"].([]any)[0].(map[string]any)
 			if tt.networking != nil {
 				cluster["networking"] = tt.networking
@@ -1019,15 +1048,15 @@ func TestConfigStore_LoadRejectsUnknownNetworkingFields(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, "custom", store.GetConfig().Clusters[0].Networking.Ingress.ClassName)
-			assert.Equal(t, "custom", store.GetConfig().Clusters[0].IngressClassName)
+			assert.Equal(t, "custom", store.GetConfig().Hub.Networking.Ingress.ClassName)
+			assert.Equal(t, "custom", store.GetConfig().Hub.IngressClassName)
 		})
 	}
 }
 
 func TestConfigStore_LoadValidatesBeforePopulatingCompatibilityFields(t *testing.T) {
 	cfg := newValidTestConfig()
-	cfg.Clusters[0].DNSName = "not a valid hostname"
+	cfg.Hub.DNSName = "not a valid hostname"
 	data, err := platformSetupDocument(cfg, "platform")
 	require.NoError(t, err)
 	dir := t.TempDir()
@@ -1035,16 +1064,13 @@ func TestConfigStore_LoadValidatesBeforePopulatingCompatibilityFields(t *testing
 	require.NoError(t, os.WriteFile(path, data, 0600))
 	store := NewConfigStore(dir, path, catalog.LoadOptions{})
 	require.ErrorContains(t, store.Load(), "dnsName")
-	if len(store.GetConfig().Clusters) > 0 {
-		assert.Empty(t, store.GetConfig().Clusters[0].IngressClassName)
-	}
+	assert.Empty(t, store.GetConfig().Hub.IngressClassName)
 }
 
 func TestConfigStore_LoadRejectsUnknownFields(t *testing.T) {
 	for _, scope := range []string{"root", "cluster", "service"} {
 		t.Run(scope, func(t *testing.T) {
-			raw := configInstance(t, newValidTestConfig())
-			raw["version"] = ConfigVersionV1Alpha6
+			raw := legacyClustersInstance(t, newValidTestConfig(), ConfigVersionV1Alpha6)
 			target := raw
 			if scope != "root" {
 				target = raw["clusters"].([]any)[0].(map[string]any)
@@ -1094,9 +1120,12 @@ clusters:
 
 	cs := NewConfigStore(".", configPath, testCatalogLoadOptions())
 	require.NoError(t, cs.Load())
-	require.Len(t, cs.GetConfig().Clusters, 2)
-	assert.NotNil(t, cs.GetConfig().Clusters[0].ArgoCD)
-	assert.Nil(t, cs.GetConfig().Clusters[1].ArgoCD)
+	assert.Equal(t, "hub-cluster", cs.GetConfig().Hub.Name)
+	assert.Equal(t, Hub, cs.GetConfig().Hub.Type)
+	require.NotNil(t, cs.GetConfig().GitOps)
+	require.Len(t, cs.GetConfig().Spokes, 1)
+	assert.Equal(t, "spoke-cluster", cs.GetConfig().Spokes[0].Name)
+	assert.Equal(t, Spoke, cs.GetConfig().Spokes[0].Type)
 
 	invalidHubWithoutArgoCDYAML := fmt.Sprintf(`
 version: %s
@@ -1114,4 +1143,291 @@ clusters:
 
 	invalidCS := NewConfigStore(".", invalidConfigPath, testCatalogLoadOptions())
 	require.Error(t, invalidCS.Load())
+}
+
+func TestConfigStore_LoadMigratesV1Alpha6ArgocdToGitOps(t *testing.T) {
+	v1alpha6YAML := fmt.Sprintf(`
+version: v1alpha6
+bootstrapCatalog: %q
+clusters:
+  - name: test-hub
+    type: hub
+    stage: dev
+    dnsName: hub.example.com
+    catalogs:
+      - %q
+    argocd:
+      selfManaged: enabled
+      repo:
+        git:
+          configs:
+            url: "https://github.com/example/configs.git"
+            targetRevision: main
+          components:
+            url: "https://github.com/example/components.git"
+            targetRevision: main
+      helmRepo:
+        url: "https://charts.example.com"
+    services:
+      cert-manager:
+        status: enabled
+`, *testBootstrapCatalogPtr(), testGeneralCatalogPath)
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(v1alpha6YAML), 0600))
+
+	store := NewConfigStore(dir, path, testCatalogLoadOptions())
+	require.NoError(t, store.Load())
+
+	cfg := store.GetConfig()
+	require.NotNil(t, cfg.GitOps)
+	assert.Equal(t, GitOpsEngineArgoCD, cfg.GitOps.Engine)
+	assert.Equal(t, ArgoCDSelfManagedEnabled, cfg.GitOps.SelfManaged)
+	assert.Equal(t, "https://github.com/example/configs.git", cfg.GitOps.Repo.Git.Configs.URL)
+	assert.Equal(t, "https://github.com/example/components.git", cfg.GitOps.Repo.Git.Components.URL)
+	require.NotNil(t, cfg.GitOps.HelmRepo)
+	assert.Equal(t, "https://charts.example.com", cfg.GitOps.HelmRepo.URL)
+
+	// Hub has derived Type populated in memory
+	assert.Equal(t, "test-hub", cfg.Hub.Name)
+	assert.Equal(t, Hub, cfg.Hub.Type)
+	assert.Empty(t, cfg.Spokes)
+
+	// When persisted, it is written as PlatformSetup with top-level gitops and hub, without clusters, type, or cluster.argocd
+	saved, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(saved), "clusters:")
+	assert.NotContains(t, string(saved), "argocd:")
+
+	var rawDoc map[string]any
+	require.NoError(t, yaml.Unmarshal(saved, &rawDoc))
+	assert.Equal(t, PlatformSetupAPIVersion, rawDoc["apiVersion"])
+	assert.Equal(t, PlatformSetupKind, rawDoc["kind"])
+	spec := rawDoc["spec"].(map[string]any)
+	assert.Contains(t, spec, "gitops")
+	assert.Contains(t, spec, "hub")
+	assert.NotContains(t, spec, "clusters")
+	hubMap := spec["hub"].(map[string]any)
+	assert.NotContains(t, hubMap, "type")
+	assert.NotContains(t, hubMap, "argocd")
+}
+
+func TestConfigStore_RejectsPlatformSetupWithClusterArgoCD(t *testing.T) {
+	manualPlatformSetup := fmt.Sprintf(`
+apiVersion: %s
+kind: %s
+metadata:
+  name: platform
+spec:
+  bootstrapCatalog: %q
+  gitops:
+    engine: argocd
+    selfManaged: enabled
+    repo:
+      git:
+        configs:
+          url: "https://github.com/example/configs.git"
+          targetRevision: main
+        components:
+          url: "https://github.com/example/components.git"
+          targetRevision: main
+  hub:
+    name: manual-cluster
+    stage: dev
+    dnsName: manual.example.com
+    catalogs:
+      - %q
+    argocd:
+      selfManaged: enabled
+      repo:
+        git:
+          configs:
+            url: "https://github.com/example/configs.git"
+            targetRevision: main
+          components:
+            url: "https://github.com/example/components.git"
+            targetRevision: main
+    services:
+      cert-manager:
+        status: enabled
+`, PlatformSetupAPIVersion, PlatformSetupKind, *testBootstrapCatalogPtr(), testGeneralCatalogPath)
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(manualPlatformSetup), 0600))
+
+	store := NewConfigStore(dir, path, testCatalogLoadOptions())
+	err := store.Load()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "field is not declared by the CRD schema")
+}
+
+func TestConfigStore_RejectsPlatformSetupWithoutGitOps(t *testing.T) {
+	noGitOpsYAML := fmt.Sprintf(`
+apiVersion: %s
+kind: %s
+metadata:
+  name: platform
+spec:
+  bootstrapCatalog: %q
+  hub:
+    name: test-hub
+    stage: dev
+    dnsName: hub.example.com
+    catalogs:
+      - %q
+    services:
+      cert-manager:
+        status: enabled
+`, PlatformSetupAPIVersion, PlatformSetupKind, *testBootstrapCatalogPtr(), testGeneralCatalogPath)
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(noGitOpsYAML), 0600))
+
+	store := NewConfigStore(dir, path, testCatalogLoadOptions())
+	err := store.Load()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "spec.gitops: Required value")
+}
+
+func TestConfigStore_RejectsPlatformSetupWithTypeFieldOrClustersKey(t *testing.T) {
+	tests := []struct {
+		name        string
+		yamlContent string
+		wantErr     string
+	}{
+		{
+			name: "hub with explicit type field",
+			yamlContent: fmt.Sprintf(`
+apiVersion: %s
+kind: %s
+metadata:
+  name: platform
+spec:
+  bootstrapCatalog: %q
+  gitops:
+    engine: argocd
+    repo:
+      git:
+        configs:
+          url: "https://github.com/example/configs.git"
+        components:
+          url: "https://github.com/example/components.git"
+  hub:
+    name: test-hub
+    type: hub
+    dnsName: hub.example.com
+    catalogs:
+      - %q
+    services:
+      cert-manager:
+        status: enabled
+`, PlatformSetupAPIVersion, PlatformSetupKind, *testBootstrapCatalogPtr(), testGeneralCatalogPath),
+			wantErr: "field is not declared by the CRD schema",
+		},
+		{
+			name: "hub with gitopsOverrides",
+			yamlContent: fmt.Sprintf(`
+apiVersion: %s
+kind: %s
+metadata:
+  name: platform
+spec:
+  bootstrapCatalog: %q
+  gitops:
+    engine: argocd
+    repo:
+      git:
+        configs:
+          url: "https://github.com/example/configs.git"
+        components:
+          url: "https://github.com/example/components.git"
+  hub:
+    name: test-hub
+    dnsName: hub.example.com
+    gitopsOverrides:
+      targetRevision: staging
+    catalogs:
+      - %q
+    services:
+      cert-manager:
+        status: enabled
+`, PlatformSetupAPIVersion, PlatformSetupKind, *testBootstrapCatalogPtr(), testGeneralCatalogPath),
+			wantErr: "field is not declared by the CRD schema",
+		},
+		{
+			name: "legacy clusters field in PlatformSetup",
+			yamlContent: fmt.Sprintf(`
+apiVersion: %s
+kind: %s
+metadata:
+  name: platform
+spec:
+  bootstrapCatalog: %q
+  gitops:
+    engine: argocd
+    repo:
+      git:
+        configs:
+          url: "https://github.com/example/configs.git"
+        components:
+          url: "https://github.com/example/components.git"
+  clusters:
+    - name: test-hub
+      dnsName: hub.example.com
+      services: {}
+`, PlatformSetupAPIVersion, PlatformSetupKind, *testBootstrapCatalogPtr()),
+			wantErr: "field is not declared by the CRD schema",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(tt.yamlContent), 0600))
+
+			store := NewConfigStore(dir, path, testCatalogLoadOptions())
+			err := store.Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
+}
+
+func TestConfigStore_DynamicJSONSchemaForHubAndSpokes(t *testing.T) {
+	cfg := newValidTestConfig()
+	cfg.Hub.Catalogs = []string{testGeneralCatalogPath}
+	spoke := SpokeCluster{
+		Cluster: cfg.Hub,
+		GitOpsOverrides: &GitOpsOverrides{
+			TargetRevision: "staging",
+		},
+	}
+	spoke.Name = "spoke-logging"
+	spoke.DNSName = "spoke-logging.example.com"
+	spoke.Catalogs = []string{testCustomCatalogPath}
+	spoke.Services = service.Services{}
+	cfg.Spokes = []SpokeCluster{spoke}
+
+	cs := createLoadedConfigStore(t, cfg)
+	schema, err := cs.DynamicJSONSchema()
+	require.NoError(t, err)
+
+	specProps := schema["properties"].(map[string]any)["spec"].(map[string]any)["properties"].(map[string]any)
+	hubProps := specProps["hub"].(map[string]any)["properties"].(map[string]any)
+	hubServices := hubProps["services"].(map[string]any)["properties"].(map[string]any)
+	assert.Contains(t, hubServices, "cert-manager")
+	assert.NotContains(t, hubServices, "loki")
+
+	spokesItems := specProps["spokes"].(map[string]any)["items"].(map[string]any)
+	branches := spokesItems["oneOf"].([]any)
+	require.Len(t, branches, 1)
+	spokeProps := branches[0].(map[string]any)["properties"].(map[string]any)
+	assert.Equal(t, "spoke-logging", spokeProps["name"].(map[string]any)["const"])
+	spokeServices := spokeProps["services"].(map[string]any)["properties"].(map[string]any)
+	assert.Contains(t, spokeServices, "loki")
+	assert.NotContains(t, spokeServices, "cert-manager")
 }

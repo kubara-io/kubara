@@ -87,22 +87,20 @@ ARGOCD_PASSWORD=custom-secret
 	assert.Equal(t, "custom-secret", creds.ArgoCDPassword)
 }
 
-func TestCredentials_ValidateForCluster(t *testing.T) {
+func TestCredentials_ValidateForGitOps(t *testing.T) {
 	tests := []struct {
 		name    string
-		cluster *config.Cluster
+		gitops  *config.GitOps
 		creds   *Credentials
 		wantErr string
 	}{
 		{
 			name: "public https repository",
-			cluster: &config.Cluster{
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/org/repo.git",
-							},
+			gitops: &config.GitOps{
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{
+							URL: "https://github.com/org/repo.git",
 						},
 					},
 				},
@@ -112,13 +110,11 @@ func TestCredentials_ValidateForCluster(t *testing.T) {
 		},
 		{
 			name: "private https repository with valid credentials",
-			cluster: &config.Cluster{
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/org/repo.git",
-							},
+			gitops: &config.GitOps{
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{
+							URL: "https://github.com/org/repo.git",
 						},
 					},
 				},
@@ -131,13 +127,11 @@ func TestCredentials_ValidateForCluster(t *testing.T) {
 		},
 		{
 			name: "private https repository missing password",
-			cluster: &config.Cluster{
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/org/repo.git",
-							},
+			gitops: &config.GitOps{
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{
+							URL: "https://github.com/org/repo.git",
 						},
 					},
 				},
@@ -149,13 +143,11 @@ func TestCredentials_ValidateForCluster(t *testing.T) {
 		},
 		{
 			name: "invalid dockerconfig base64",
-			cluster: &config.Cluster{
-				ArgoCD: &config.ArgoCD{
-					Repo: config.RepoProto{
-						Git: &config.RepoType{
-							Configs: config.Repository{
-								URL: "https://github.com/org/repo.git",
-							},
+			gitops: &config.GitOps{
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{
+							URL: "https://github.com/org/repo.git",
 						},
 					},
 				},
@@ -169,7 +161,7 @@ func TestCredentials_ValidateForCluster(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.creds.ValidateForCluster(tt.cluster)
+			err := tt.creds.ValidateForGitOps(tt.gitops)
 			if tt.wantErr != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErr)

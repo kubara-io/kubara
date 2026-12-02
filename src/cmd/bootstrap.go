@@ -116,14 +116,7 @@ func (flags *BootstrapFlags) ToOptions(cmd *cli.Command) (*bootstrap.Options, er
 	}
 
 	clusterName := cmd.StringArg("cluster-name")
-	var clusterConfig *config.Cluster
-	for i := range cs.GetConfig().Clusters {
-		if cs.GetConfig().Clusters[i].Name == clusterName {
-			clusterConfig = &cs.GetConfig().Clusters[i]
-			break
-		}
-	}
-
+	clusterConfig := cs.GetConfig().FindCluster(clusterName)
 	if clusterConfig == nil {
 		return nil, fmt.Errorf("cluster %q not found in config file %q", clusterName, configFilePath)
 	}
@@ -133,7 +126,12 @@ func (flags *BootstrapFlags) ToOptions(cmd *cli.Command) (*bootstrap.Options, er
 		return nil, fmt.Errorf("load credentials: %w", err)
 	}
 
-	if err := creds.ValidateForCluster(clusterConfig); err != nil {
+	var gitopsCfg *config.GitOps
+	if cs.GetConfig() != nil {
+		gitopsCfg = cs.GetConfig().GitOps
+	}
+
+	if err := creds.ValidateForGitOps(gitopsCfg); err != nil {
 		return nil, fmt.Errorf("validate credentials for cluster %q: %w", clusterConfig.Name, err)
 	}
 
@@ -167,21 +165,15 @@ func (flags *BootstrapFlags) ToOptions(cmd *cli.Command) (*bootstrap.Options, er
 	}
 
 	clusterSecretsProvider := config.ClusterSecretsProviderAutoRotator
-	if cs.GetConfig() != nil {
-		for _, c := range cs.GetConfig().Clusters {
-			if c.Type == config.Hub && c.ArgoCD != nil {
-				if c.ArgoCD.ClusterSecrets.Provider != "" {
-					clusterSecretsProvider = c.ArgoCD.ClusterSecrets.Provider
-				}
-				break
-			}
-		}
+	if cs.GetConfig() != nil && cs.GetConfig().GitOps != nil && cs.GetConfig().GitOps.ClusterSecrets.Provider != "" {
+		clusterSecretsProvider = cs.GetConfig().GitOps.ClusterSecrets.Provider
 	}
 
 	opts := &bootstrap.Options{
 		Kubeconfig:             kubeconf,
 		Catalog:                loadedCatalog,
 		ClusterConfig:          clusterConfig,
+		GitOps:                 gitopsCfg,
 		ClusterName:            clusterName,
 		WorkDir:                cwd,
 		ConfigFilePath:         configFilePath,
@@ -255,7 +247,7 @@ func (flags *BootstrapFlags) bootstrapHub(
 		return nil, fmt.Errorf("load credentials: %w", err)
 	}
 
-	if err := creds.ValidateForCluster(opts.ClusterConfig); err != nil {
+	if err := creds.ValidateForGitOps(opts.GitOps); err != nil {
 		return nil, fmt.Errorf("validate credentials for cluster %q: %w", opts.ClusterConfig.Name, err)
 	}
 
