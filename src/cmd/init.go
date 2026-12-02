@@ -409,7 +409,16 @@ func (o *InitOptions) ensureCIPipelines() error {
 		} else if err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("check CI file %q: %w", rootPath, err)
 		} else {
-			rootContent := "---\ninclude:\n  - local: '/.gitlab/kubara.gitlab-ci.yml'\n"
+			rootContent := `---
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+include:
+  - local: '/.gitlab/kubara.gitlab-ci.yml'
+`
 			if err := os.WriteFile(rootPath, []byte(rootContent), 0o644); err != nil {
 				return fmt.Errorf("write root CI file: %w", err)
 			}
