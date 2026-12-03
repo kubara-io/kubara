@@ -6,7 +6,7 @@ Join the #kubara [Slack channel](https://kubernetes.slack.com/archives/C0B2X0DLP
 
 - Questions and bug reports: [GitHub Issues](https://github.com/kubara-io/kubara/issues)
 - Discussions and Q&A: [GitHub Discussions](https://github.com/kubara-io/kubara/discussions)
-- Team and contributor guidance: [CONTRIBUTING.md](https://github.com/kubara-io/kubara/blob/main/CONTRIBUTING.md)
+- Maintainer and contributor guidance: [CONTRIBUTING.md](https://github.com/kubara-io/kubara/blob/main/CONTRIBUTING.md)
 - Code of conduct: [CODE_OF_CONDUCT.md](https://github.com/kubara-io/kubara/blob/main/CONTRIBUTING.md)
 
 ---
