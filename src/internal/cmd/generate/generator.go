@@ -255,6 +255,10 @@ func buildServiceTemplateFilter(cluster config.Cluster, cat catalog.Catalog) ren
 			return false
 		}
 
+		if serviceName == catalog.BootstrapServiceGatewayAPICRDs {
+			return cluster.Networking.Type == config.NetworkingGateway
+		}
+
 		if catalog.IsBootstrapService(serviceName) {
 			return true
 		}
