@@ -97,7 +97,7 @@ func loadFromFS(fsys fs.FS, root string) (Catalog, error) {
 
 		var definition ServiceDefinition
 		if err := yaml.Unmarshal(content, &definition); err != nil {
-			if apiErr := checkUnsupportedAPIVersion(content, supportedServiceDefinitionAPIVersions[:]); apiErr != nil {
+			if apiErr := checkUnsupportedAPIVersion(content, supportedServiceDefinitionAPIVersions); apiErr != nil {
 				return Catalog{}, fmt.Errorf("invalid service definition %q: %w", path, apiErr)
 			}
 			return Catalog{}, fmt.Errorf("unmarshal %q: %w", path, err)

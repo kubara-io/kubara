@@ -132,7 +132,7 @@ func LoadCatalogManifest(root string) (CatalogManifest, error) {
 
 	var manifest CatalogManifest
 	if err := yaml.Unmarshal(content, &manifest); err != nil {
-		if apiErr := checkUnsupportedAPIVersion(content, supportedCatalogAPIVersions[:]); apiErr != nil {
+		if apiErr := checkUnsupportedAPIVersion(content, supportedCatalogAPIVersions); apiErr != nil {
 			return CatalogManifest{}, fmt.Errorf("invalid Catalog.yaml: %w", apiErr)
 		}
 		return CatalogManifest{}, fmt.Errorf("unmarshal %q: %w", path, err)
