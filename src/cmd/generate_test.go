@@ -530,6 +530,81 @@ func TestDisabledServicesDontGetWritten(t *testing.T) {
 	assert.NotContains(t, names, serviceName)
 }
 
+func TestGenerateCmd_RejectsIncompatibleCatalogBeforeDeletingExistingFiles(t *testing.T) {
+	tempDir := t.TempDir()
+	incompatibleCatalogPath := createHelperCatalog(t, tempDir)
+	require.NoError(t, os.WriteFile(filepath.Join(incompatibleCatalogPath, "Catalog.yaml"), []byte(`apiVersion: kubara.io/v1alpha2
+kind: Catalog
+metadata:
+  name: helper
+spec:
+  version: 1.0.0
+`), 0o600))
+
+	existingComponentFile := filepath.Join(tempDir, "platform-components", "helm", "existing-service", "Chart.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(existingComponentFile), 0o750))
+	require.NoError(t, os.WriteFile(existingComponentFile, []byte("apiVersion: v2\nname: existing-service\n"), 0o600))
+
+	configPath := testutil.CreateTestConfig(t, tempDir, config.Cluster{
+		Name:     "incompatible-catalog-cluster",
+		Stage:    "dev",
+		Type:     "hub",
+		DNSName:  "test.example.com",
+		Catalogs: []string{incompatibleCatalogPath},
+		ArgoCD: &config.ArgoCD{
+			Repo: config.RepoProto{
+				Git: &config.RepoType{
+					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
+					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
+				},
+			},
+		},
+		Services: service.Services{},
+	})
+
+	app := CreateTestApp(NewGenerateCmd())
+	args := []string{"kubara", "--config-file", configPath, "--work-dir", tempDir, "generate"}
+	err := app.Run(context.Background(), args)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `invalid Catalog.yaml: unsupported apiVersion "kubara.io/v1alpha2" (supported versions: kubara.io/v1alpha1); please use a compatible catalog or a kubara CLI version that supports this API version`)
+	assert.FileExists(t, existingComponentFile)
+}
+
+func TestBootstrapCmd_RejectsIncompatibleCatalogBeforeClusterOperations(t *testing.T) {
+	tempDir := t.TempDir()
+	incompatibleCatalogPath := createHelperCatalog(t, tempDir)
+	require.NoError(t, os.WriteFile(filepath.Join(incompatibleCatalogPath, "Catalog.yaml"), []byte(`apiVersion: kubara.io/v1alpha2
+kind: Catalog
+metadata:
+  name: helper
+spec:
+  version: 1.0.0
+`), 0o600))
+
+	configPath := testutil.CreateTestConfig(t, tempDir, config.Cluster{
+		Name:     "incompatible-catalog-cluster",
+		Stage:    "dev",
+		Type:     "hub",
+		DNSName:  "test.example.com",
+		Catalogs: []string{incompatibleCatalogPath},
+		ArgoCD: &config.ArgoCD{
+			Repo: config.RepoProto{
+				Git: &config.RepoType{
+					Configs:    config.Repository{URL: "https://github.com/example/configs", TargetRevision: "main"},
+					Components: config.Repository{URL: "https://github.com/example/components", TargetRevision: "main"},
+				},
+			},
+		},
+		Services: service.Services{},
+	})
+
+	app := CreateTestApp(NewBootstrapCmd())
+	args := []string{"kubara", "--config-file", configPath, "--work-dir", tempDir, "bootstrap", "incompatible-catalog-cluster"}
+	err := app.Run(context.Background(), args)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `invalid Catalog.yaml: unsupported apiVersion "kubara.io/v1alpha2" (supported versions: kubara.io/v1alpha1); please use a compatible catalog or a kubara CLI version that supports this API version`)
+}
+
 // Helper function
 
 func CreateTestApp(commands ...*cli.Command) *cli.Command {

@@ -3,11 +3,13 @@ package catalog
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/kubara-io/kubara/internal/service"
 
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"sigs.k8s.io/yaml"
 )
 
 // Adheres to RFC 1123 and kubernetes conventions
@@ -35,6 +37,14 @@ const CatalogKind = "Catalog"
 // Support APIVersion for ServiceDefinition
 const ServiceDefinitionAPIVersion = "kubara.io/v1alpha1"
 const ServiceDefinitionKind = "ServiceDefinition"
+
+var supportedCatalogAPIVersions = [...]string{
+	CatalogAPIVersion,
+}
+
+var supportedServiceDefinitionAPIVersions = [...]string{
+	ServiceDefinitionAPIVersion,
+}
 
 // ServiceDefinition describes a catalog service entry.
 type ServiceDefinition struct {
@@ -87,13 +97,39 @@ type Catalog struct {
 	Services map[string]ServiceDefinition
 }
 
-func validateApiObject(apiVersion, kind, name, expectedAPIVersion, expectedKind string) error {
+type apiObjectHeader struct {
+	APIVersion string `json:"apiVersion"`
+}
+
+func validateAPIVersion(apiVersion string, supportedAPIVersions []string) error {
 	apiVersion = strings.TrimSpace(apiVersion)
 	if apiVersion == "" {
 		return fmt.Errorf("missing apiVersion")
 	}
-	if apiVersion != expectedAPIVersion {
-		return fmt.Errorf("apiVersion must be %q", expectedAPIVersion)
+	if !slices.Contains(supportedAPIVersions, apiVersion) {
+		return fmt.Errorf(
+			"unsupported apiVersion %q (supported versions: %s); please use a compatible catalog or a kubara CLI version that supports this API version",
+			apiVersion,
+			strings.Join(supportedAPIVersions, ", "),
+		)
+	}
+	return nil
+}
+
+func checkUnsupportedAPIVersion(content []byte, supportedAPIVersions []string) error {
+	var header apiObjectHeader
+	if err := yaml.Unmarshal(content, &header); err != nil {
+		return nil
+	}
+	if strings.TrimSpace(header.APIVersion) == "" {
+		return nil
+	}
+	return validateAPIVersion(header.APIVersion, supportedAPIVersions)
+}
+
+func validateApiObject(apiVersion, kind, name string, supportedAPIVersions []string, expectedKind string) error {
+	if err := validateAPIVersion(apiVersion, supportedAPIVersions); err != nil {
+		return err
 	}
 	if strings.TrimSpace(kind) != expectedKind {
 		return fmt.Errorf("kind must be %q", expectedKind)
@@ -109,7 +145,7 @@ func validateApiObject(apiVersion, kind, name, expectedAPIVersion, expectedKind 
 }
 
 func (d ServiceDefinition) Validate() error {
-	if err := validateApiObject(d.APIVersion, d.Kind, d.Metadata.Name, ServiceDefinitionAPIVersion, ServiceDefinitionKind); err != nil {
+	if err := validateApiObject(d.APIVersion, d.Kind, d.Metadata.Name, supportedServiceDefinitionAPIVersions[:], ServiceDefinitionKind); err != nil {
 		return err
 	}
 	if strings.TrimSpace(d.Spec.ChartPath) == "" {
@@ -123,7 +159,7 @@ func (d ServiceDefinition) Validate() error {
 }
 
 func (m CatalogManifest) Validate() error {
-	if err := validateApiObject(m.APIVersion, m.Kind, m.Metadata.Name, CatalogAPIVersion, CatalogKind); err != nil {
+	if err := validateApiObject(m.APIVersion, m.Kind, m.Metadata.Name, supportedCatalogAPIVersions[:], CatalogKind); err != nil {
 		return err
 	}
 

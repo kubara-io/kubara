@@ -248,6 +248,30 @@ func TestTemplateFiles_CatalogOverwritePrefersLaterCatalog(t *testing.T) {
 	assert.Equal(t, "second\n", readme)
 }
 
+func TestTemplateFiles_RejectsIncompatibleCatalogAPIVersion(t *testing.T) {
+	root := t.TempDir()
+	incompatibleCatalog := createRenderTestCatalog(t, root, "incompatible", map[string]string{
+		"Catalog.yaml": `apiVersion: kubara.io/v1alpha2
+kind: Catalog
+metadata:
+  name: incompatible
+spec:
+  version: 1.0.0
+`,
+		"platform-components/helm/shared/README.md": "content\n",
+	})
+
+	_, err := TemplateFiles(TemplateOptions{
+		Type: All,
+		CatalogOptions: catalog.LoadOptions{
+			BootstrapCatalog: testBootstrapCatalogPath,
+			Catalogs:         []string{incompatibleCatalog},
+		},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `invalid Catalog.yaml: unsupported apiVersion "kubara.io/v1alpha2" (supported versions: kubara.io/v1alpha1); please use a compatible catalog or a kubara CLI version that supports this API version`)
+}
+
 func TestTemplateFiles(t *testing.T) {
 	tests := []struct {
 		name     string

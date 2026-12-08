@@ -130,6 +130,8 @@ spec:
 
 The version must be a plain `major.minor.patch` version.
 
+`apiVersion` declares the catalog specification schema version (distinct from the catalog release version in `spec.version` and the kubara CLI release version). Both `Catalog.yaml` and `ServiceDefinition` manifests currently support `kubara.io/v1alpha1`. Kubara validates the `Catalog.yaml` `apiVersion` when loading, packaging, pulling, or rendering a catalog, and validates each `ServiceDefinition` `apiVersion` when loading a catalog, failing with an error before processing incompatible definitions. If you encounter an unsupported `apiVersion` error, use a compatible catalog release or a kubara CLI version that supports that catalog's `apiVersion`. Local catalog directories without a `Catalog.yaml` manifest skip catalog-level manifest validation for backward compatibility, though every `ServiceDefinition` in `services/` is still validated during catalog loading.
+
 ### `services/`
 
 This directory contains `ServiceDefinition` files.
