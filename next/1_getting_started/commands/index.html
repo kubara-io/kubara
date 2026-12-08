@@ -1073,6 +1073,34 @@ You're not viewing the latest stable version.
   
   
   
+    <li class="md-nav__item">
+      <a href="../../4_building_your_platform/ci_automation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI Automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
     
@@ -1084,10 +1112,10 @@ You're not viewing the latest stable version.
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_4" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_5" >
         
           
-          <label class="md-nav__link" for="__nav_5_4" id="__nav_5_4_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5_5" id="__nav_5_5_label" tabindex="0">
             
   
   
@@ -1105,8 +1133,8 @@ You're not viewing the latest stable version.
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_4_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5_4">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2643,9 +2671,11 @@ You're not viewing the latest stable version.
 <h2 id="init">init</h2>
 <p>Initialize kubara config for your GitOps repository</p>
 <blockquote>
-<p>kubara init [--local] [--renovate=false] [--bootstrap-catalog PATH_OR_OCI]</p>
+<p>kubara init [--local] [--renovate=false] [--github-actions] [--gitlab-ci] [--bootstrap-catalog PATH_OR_OCI]</p>
 </blockquote>
 <p><strong>--bootstrap-catalog</strong>="": Path to the bootstrap catalog directory or an OCI reference in the form oci://registry/repository:x.y.z</p>
+<p><strong>--github-actions</strong>: Generate a GitHub Actions workflow for kubara generation if none exists (default: false)</p>
+<p><strong>--gitlab-ci</strong>: Generate a GitLab CI pipeline for kubara generation if none exists (default: false)</p>
 <p><strong>--help, -h</strong>: show help (default: false)</p>
 <p><strong>--local</strong>: Initialize files for the local evaluation workflow. Local testing only; not for production use. (default: false)</p>
 <p><strong>--renovate</strong>: Generate a Renovate configuration for kubara catalog updates if none exists (default: true)</p>
@@ -2706,8 +2736,10 @@ kubara bootstrap CLUSTER_NAME --initial-kubeconfig PATH
 <h3 id="create">create</h3>
 <p>Create a custom catalog directory skeleton</p>
 <blockquote>
-<p>kubara catalog create CATALOG_NAME</p>
+<p>kubara catalog create [--github-actions] [--gitlab-ci] CATALOG_NAME</p>
 </blockquote>
+<p><strong>--github-actions</strong>: Include a GitHub Actions catalog validation workflow (default: false)</p>
+<p><strong>--gitlab-ci</strong>: Include a GitLab catalog validation pipeline (default: false)</p>
 <p><strong>--help, -h</strong>: show help (default: false)</p>
 <h4 id="help-h_5">help, h</h4>
 <p>Shows a list of commands or help for one command</p>
