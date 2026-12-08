@@ -32,11 +32,12 @@ When Gateway API is enabled:
 
 ## Configuration in `config.yaml`
 
-To enable Gateway API on your cluster, configure the `.cluster.networking` block in `config.yaml`:
+To enable Gateway API on your cluster, configure the `networking` block under `spec.hub` (or an entry in `spec.spokes`) in `config.yaml`:
 
 ```yaml
-clusters:
-  - name: my-cluster
+spec:
+  hub: # or an entry under spec.spokes
+    name: my-cluster
     stage: dev
     dnsName: my-cluster.example.com
 

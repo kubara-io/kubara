@@ -21,8 +21,9 @@ Policies run in `Audit` mode by default. You can switch individual policy groups
 ### Example
 
 ```yaml
-clusters:
-  - name: my-cluster
+spec:
+  hub: # or an entry under spec.spokes
+    name: my-cluster
     stage: prod
 
     services:

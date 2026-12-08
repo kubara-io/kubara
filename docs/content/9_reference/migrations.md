@@ -29,7 +29,7 @@ In kubara v0.18.0 and earlier, configuration responsibilities were split between
 If you maintain an existing repository initialized with kubara v0.18.0 or earlier:
 
 1. **Verify your `config.yaml`:**
-   Ensure each cluster in `spec.clusters` has explicit `name`, `stage`, and `argocd.repo.git` URLs. These are no longer read from `.env`.
+   Ensure `spec.hub` (and each entry in `spec.spokes`) has explicit `name` and `stage`, and that `spec.gitops.repo.git` has explicit repository URLs (older `v1alpha6` configs using top-level `clusters` and per-cluster `argocd.repo.git` are migrated automatically). These values are no longer read from `.env`.
 
 2. **Clean up your `.env` (if used):**
    - Remove non-credential variables (`PROJECT_NAME`, `PROJECT_STAGE`, `ARGOCD_GIT_URL`, `ARGOCD_HELM_REPO_URL`).

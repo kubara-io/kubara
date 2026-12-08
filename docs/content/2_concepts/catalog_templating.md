@@ -40,10 +40,9 @@ That means templates can read fields such as:
 
 - `.cluster.name`
 - `.cluster.stage`
-- `.cluster.type`
+- `.cluster.type` *(derived at runtime from `hub` vs `spokes`; not set in `config.yaml`)*
 - `.cluster.dnsName`
 - `.cluster.networking.ingress.className`
-- `.cluster.publicLoadbalancerIP`
 - `.cluster.terraform.provider`
 
 It also includes the current cluster's resolved services under:
@@ -119,7 +118,7 @@ Templates supporting older CLI versions can fall back to this field.
 - `.gitops.helmRepo.url` (optional Helm chart repository)
 - `.gitops.clusterSecrets.provider` (optional spoke credential provisioning provider)
 
-kubara migrates `v1alpha6` configs to `v1alpha7`, moving `clusters[].argocd` to top-level `gitops` with `engine: argocd`, promoting the hub cluster to top-level `hub`, moving spoke clusters to top-level `spokes`, and removing the redundant `type` and `argocd` fields. For existing catalogs, `.cluster.type` and `.cluster.argocd` (on the hub) are populated in memory for backwards compatibility.
+kubara migrates `v1alpha6` configs to `v1alpha7` (`PlatformSetup`), moving `clusters[].argocd` to `spec.gitops` with `engine: argocd`, promoting the hub cluster to `spec.hub`, moving spoke clusters to `spec.spokes`, and removing the redundant `type` and `argocd` fields. For existing catalogs, `.cluster.type` and `.cluster.argocd` (on the hub) are populated in memory for backwards compatibility.
 
 Spoke clusters can optionally define `gitopsOverrides` (such as `targetRevision` or `path`) to override selected top-level GitOps settings, which is exposed under `.cluster.gitopsOverrides` (on the spoke) and `.spokes[].gitopsOverrides` (on the hub).
 

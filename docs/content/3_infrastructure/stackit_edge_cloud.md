@@ -154,8 +154,9 @@ Use the selected host public IP for DNS `A` records (for example your ingress ho
 For the STACKIT VM-based single-node example, set these values in the `metallb` service config in your `config.yaml` before running `kubara generate --helm`:
 
 ```yaml
-clusters:
-  - # ...
+spec:
+  hub: # or an entry under spec.spokes
+    # ...
     services:
       metallb:
         status: enabled

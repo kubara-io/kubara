@@ -9,14 +9,16 @@ The kubara provider key is `t-cloud-public` and the Kubernetes type is `cce` for
 Use these values in `config.yaml`:
 
 ```yaml
-terraform:
-  provider: t-cloud-public
-  projectId: <tenant-name>
-  kubernetesType: cce
-  kubernetesVersion: 1.29
-  dns:
-    name: <dns-name>
-    email: <email>
+spec:
+  hub: # or an entry under spec.spokes
+    terraform:
+      provider: t-cloud-public
+      projectId: <tenant-name>
+      kubernetesType: cce
+      kubernetesVersion: "1.29"
+      dns:
+        name: <dns-name>
+        email: <email>
 ```
 
 For T Cloud Public, set `projectId` to the tenant/project name used as `tenant_name`, not to a UUID.
