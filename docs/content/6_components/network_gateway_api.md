@@ -104,6 +104,6 @@ A service-level `gateway` override completely replaces the cluster Gateway refer
 
 4. **Deploy via GitOps:**
    Commit and push your changes. Argo CD will synchronize:
-   * Gateway API Standard CRDs (installed via `bootstrap-crds`).
+   * Gateway API Standard CRDs (installed via dedicated `gateway-api-crds` chart).
    * Traefik Gateway, listeners, and certificates.
    * `HTTPRoute` resources attaching to the Gateway.

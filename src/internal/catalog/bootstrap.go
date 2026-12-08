@@ -10,12 +10,14 @@ const (
 	BootstrapServiceArgoCD                   = "argo-cd"
 	BootstrapServiceCRDs                     = "bootstrap-crds"
 	BootstrapServiceClusterCredentialRotator = "cluster-credential-rotator"
+	BootstrapServiceGatewayAPICRDs           = "gateway-api-crds"
 )
 
 var bootstrapServices = map[string]struct{}{
 	BootstrapServiceArgoCD:                   {},
 	BootstrapServiceCRDs:                     {},
 	BootstrapServiceClusterCredentialRotator: {},
+	BootstrapServiceGatewayAPICRDs:           {},
 }
 
 // IsBootstrapService reports whether the service is part of the implicit bootstrap foundation.

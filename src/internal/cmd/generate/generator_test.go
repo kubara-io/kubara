@@ -106,3 +106,33 @@ func TestBuildEnabledServiceTemplatePathPredicate_SkipsHubOnlyBootstrapServiceFo
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "cluster-credential-rotator", "values.generated.yaml.tplt")))
 }
+
+func TestBuildEnabledServiceTemplatePathPredicate_GatewayAPICRDs(t *testing.T) {
+	cat := catalog.Catalog{
+		Services: map[string]catalog.ServiceDefinition{
+			catalog.BootstrapServiceGatewayAPICRDs: {
+				Spec: catalog.ServiceSpec{
+					ChartPath:    "gateway-api-crds",
+					ClusterTypes: []string{"hub", "spoke"},
+				},
+			},
+		},
+	}
+
+	gatewayCluster := config.Cluster{
+		Networking: config.ClusterNetworking{
+			Type: config.NetworkingGateway,
+		},
+	}
+	ingressCluster := config.Cluster{
+		Networking: config.ClusterNetworking{
+			Type: config.NetworkingIngress,
+		},
+	}
+
+	gatewayPredicate := buildServiceTemplateFilter(gatewayCluster, cat)
+	ingressPredicate := buildServiceTemplateFilter(ingressCluster, cat)
+
+	assert.True(t, gatewayPredicate(filepath.Join(render.DefaultPlatformComponentsPath, render.Helm.String(), "gateway-api-crds", "Chart.yaml.tplt")))
+	assert.False(t, ingressPredicate(filepath.Join(render.DefaultPlatformComponentsPath, render.Helm.String(), "gateway-api-crds", "Chart.yaml.tplt")))
+}

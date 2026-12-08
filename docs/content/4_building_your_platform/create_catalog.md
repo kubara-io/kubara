@@ -207,6 +207,31 @@ When the cluster Terraform provider matches the directory name, kubara selects t
 
 Provider-specific directories below Helm paths are **not** treated as provider overrides.
 
+## Proper CRD handling and update cycles
+
+Managing CustomResourceDefinition (CRD) lifecycles across Kubernetes environments can be difficult, especially when distributing charts through catalogs in a GitOps workflow. Understanding how Helm, Argo CD, and Flux CD interact with CRDs is critical for reliable cluster upgrades.
+
+### The limitation of the `crds/` directory
+
+By default, Helm treats manifests placed in a chart's `crds/` folder differently from those in `templates/`:
+
+- **Initial installation only**: Helm applies CRDs in `crds/` during `helm install`.
+- **Skipped on upgrades**: On `helm upgrade`, Helm intentionally ignores the `crds/` directory to prevent inadvertent data loss or unexpected mutations to running custom resources.
+- **GitOps drift**: Because Argo CD and Flux CD execute Helm rendering pipelines or adhere to Helm upgrade semantics, CRDs residing in `crds/` are **not** automatically updated or reconciled when upgrading chart versions. Any changes, additions, or deprecations in CRD schemas will be silently ignored.
+
+### Recommended patterns for catalog authors
+
+To achieve continuous reconciliation and automated updates:
+
+1. **Place CRDs in `templates/`**:
+   For dedicated CRD wrapper charts (such as `gateway-api-crds`), place CRD YAML files inside the chart's `templates/` directory rather than `crds/`. This ensures GitOps engines (Argo CD and Flux CD) treat them as standard Kubernetes resources that are continuously tracked, diffed, and updated on every sync.
+2. **Isolate CRDs into dedicated charts**:
+   Avoid coupling CRDs inside controller charts when possible. Decoupling CRDs into a dedicated chart allows you to upgrade CRD schemas independently before controller pods roll out, preventing admission webhook errors and race conditions.
+3. **Automate CRD update cycles**:
+   Keep CRDs up to date by tracking upstream releases with automated dependency managers like Renovate. Use post-upgrade scripts to download release bundles, bump chart versions, and record changelog entries.
+4. **Maintain schema compatibility**:
+   Kubernetes API conventions require CRD schema changes to be non-breaking. When introducing schema changes across versions, ensure backward compatibility for existing custom resources by adding optional fields rather than removing required fields.
+
 ## Practical guidance
 
 - Keep `metadata.name` stable.

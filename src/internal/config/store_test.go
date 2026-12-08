@@ -882,6 +882,8 @@ clusters:
         status: enabled
       bootstrap-crds:
         status: disabled
+      gateway-api-crds:
+        status: enabled
       cert-manager:
         status: enabled
         config:
@@ -900,6 +902,7 @@ clusters:
 	cluster := cs.GetConfig().Clusters[0]
 	assert.NotContains(t, cluster.Services, "argo-cd")
 	assert.NotContains(t, cluster.Services, "bootstrap-crds")
+	assert.NotContains(t, cluster.Services, "gateway-api-crds")
 	assert.Contains(t, cluster.Services, "cert-manager")
 
 	require.NoError(t, cs.SaveToFile())
@@ -909,6 +912,7 @@ clusters:
 	require.Len(t, reloaded.GetConfig().Clusters, 1)
 	assert.NotContains(t, reloaded.GetConfig().Clusters[0].Services, "argo-cd")
 	assert.NotContains(t, reloaded.GetConfig().Clusters[0].Services, "bootstrap-crds")
+	assert.NotContains(t, reloaded.GetConfig().Clusters[0].Services, "gateway-api-crds")
 	assert.Contains(t, reloaded.GetConfig().Clusters[0].Services, "cert-manager")
 }
 
