@@ -2,8 +2,8 @@ package catalog
 
 // TODO: renovate automatically upgrade / open PRs for releases of our catalogs
 const (
-	DefaultBootstrapCatalog = "oci://ghcr.io/kubara-io/catalogs/bootstrap:6.1.1"
-	DefaultGeneralCatalog   = "oci://ghcr.io/kubara-io/catalogs/general:7.0.0"
+	DefaultBootstrapCatalog = "oci://ghcr.io/kubara-io/catalogs/bootstrap:2026.50.2"
+	DefaultGeneralCatalog   = "oci://ghcr.io/kubara-io/catalogs/general:2026.50.2"
 )
 
 const (
