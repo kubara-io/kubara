@@ -3053,7 +3053,7 @@ sudo<span class="w"> </span><span class="nv">DOCKER_HOST</span><span class="o">=
 <p>kubara loads your <code>config.yaml</code>, finds the selected cluster, and applies the local profile before regenerating Helm output.</p>
 <p>The local profile does all of the following:</p>
 <ul>
-<li>Forces <code>type: hub</code></li>
+<li>Targets the <code>hub</code> cluster configuration</li>
 <li>Sets <code>dnsName</code> to the generated <code>traefik.me</code> host</li>
 <li>Sets <code>ssoOrg</code> and <code>ssoTeam</code> to <code>local</code></li>
 <li>Forces <code>networking.type: ingress</code> and <code>networking.ingress.className: traefik</code></li>

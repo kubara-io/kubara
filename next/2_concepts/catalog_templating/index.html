@@ -761,6 +761,17 @@ You're not viewing the latest stable version.
 </li>
         
           <li class="md-nav__item">
+  <a href="#gitops" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        .gitops
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#catalog" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2826,6 +2837,17 @@ You're not viewing the latest stable version.
 </li>
         
           <li class="md-nav__item">
+  <a href="#gitops" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        .gitops
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#catalog" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2934,6 +2956,7 @@ before you will feel right at home.</p>
 <p>kubara builds a template context with top-level objects:</p>
 <ul>
 <li><code>.cluster</code></li>
+<li><code>.gitops</code></li>
 <li><code>.catalog</code></li>
 <li><code>.spokes</code> (on hub clusters)</li>
 </ul>
@@ -2995,6 +3018,17 @@ An omitted listener does not inherit the cluster listener. Catalog templates use
 In <code>v1alpha6</code>, the top-level <code>ingressClassName</code> is rejected, even if <code>networking</code> is absent. Configs containing both the legacy field and a structured <code>networking</code> block are rejected to avoid overwriting explicit routing settings.
 For existing catalogs, <code>.cluster.ingressClassName</code> is populated from the Ingress block in memory only.
 Templates supporting older CLI versions can fall back to this field.</p>
+<h3 id="gitops"><code>.gitops</code></h3>
+<p><code>.gitops</code> contains the top-level GitOps configuration:</p>
+<ul>
+<li><code>.gitops.engine</code> (e.g. <code>argocd</code>)</li>
+<li><code>.gitops.selfManaged</code> (<code>enabled</code> or <code>disabled</code>)</li>
+<li><code>.gitops.repo</code> (repository sources and target revisions)</li>
+<li><code>.gitops.helmRepo.url</code> (optional Helm chart repository)</li>
+<li><code>.gitops.clusterSecrets.provider</code> (optional spoke credential provisioning provider)</li>
+</ul>
+<p>kubara migrates <code>v1alpha6</code> configs to <code>v1alpha7</code>, moving <code>clusters[].argocd</code> to top-level <code>gitops</code> with <code>engine: argocd</code>, promoting the hub cluster to top-level <code>hub</code>, moving spoke clusters to top-level <code>spokes</code>, and removing the redundant <code>type</code> and <code>argocd</code> fields. For existing catalogs, <code>.cluster.type</code> and <code>.cluster.argocd</code> (on the hub) are populated in memory for backwards compatibility.</p>
+<p>Spoke clusters can optionally define <code>gitopsOverrides</code> (such as <code>targetRevision</code> or <code>path</code>) to override selected top-level GitOps settings, which is exposed under <code>.cluster.gitopsOverrides</code> (on the spoke) and <code>.spokes[].gitopsOverrides</code> (on the hub).</p>
 <h3 id="catalog"><code>.catalog</code></h3>
 <p><code>.catalog</code> exposes catalog metadata for all known services.</p>
 <p>Today this is mainly service metadata such as:</p>
