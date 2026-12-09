@@ -73,8 +73,9 @@ This makes your setup more resilient against possible disasters.
 Example `config.yaml`:
 
 ```yaml
-clusters:
-  - name: my-cluster
+spec:
+  hub: # or an entry under spec.spokes
+    name: my-cluster
     stage: prod
     services:
       velero:
