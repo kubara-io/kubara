@@ -3113,6 +3113,7 @@ kubara<span class="w"> </span>generate<span class="w"> </span>--catalog<span cla
 <span class="w">  </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.2.3</span>
 </code></pre></div>
 <p>The version must be a plain <code>major.minor.patch</code> version.</p>
+<p><code>apiVersion</code> declares the catalog specification schema version (distinct from the catalog release version in <code>spec.version</code> and the kubara CLI release version). Both <code>Catalog.yaml</code> and <code>ServiceDefinition</code> manifests currently support <code>kubara.io/v1alpha1</code>. Kubara validates the <code>Catalog.yaml</code> <code>apiVersion</code> when loading, packaging, pulling, or rendering a catalog, and validates each <code>ServiceDefinition</code> <code>apiVersion</code> when loading a catalog, failing with an error before processing incompatible definitions. If you encounter an unsupported <code>apiVersion</code> error, use a compatible catalog release or a kubara CLI version that supports that catalog's <code>apiVersion</code>. Local catalog directories without a <code>Catalog.yaml</code> manifest skip catalog-level manifest validation for backward compatibility, though every <code>ServiceDefinition</code> in <code>services/</code> is still validated during catalog loading.</p>
 <h3 id="services"><code>services/</code></h3>
 <p>This directory contains <code>ServiceDefinition</code> files.</p>
 <p>Each file tells kubara things like:</p>
