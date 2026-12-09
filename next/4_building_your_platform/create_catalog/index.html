@@ -2993,11 +2993,17 @@ kubara<span class="w"> </span>generate<span class="w"> </span>--catalog<span cla
 </code></pre></div>
 <p>Pass the <strong>catalog root</strong>, not only <code>services/</code>, when you also want kubara to load templates.</p>
 <p>You can also assign catalogs directly to a cluster:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">clusters</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">production</span>
+<div class="highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">hub</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">production</span>
 <span class="w">    </span><span class="nt">catalogs</span><span class="p">:</span>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./my-catalog</span>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oci://ghcr.io/acme/platform-catalogs/security:1.4.0</span>
+<span class="w">  </span><span class="nt">spokes</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">workload-01</span>
+<span class="w">      </span><span class="nt">catalogs</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./my-catalog</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oci://ghcr.io/acme/platform-catalogs/security:1.4.0</span>
 </code></pre></div>
 <p>Catalog order is significant. Cluster catalogs are loaded first in the listed order, followed by repeated <code>--catalog</code> values. Local references are resolved relative to <code>--work-dir</code>.</p>
 <p><code>kubara schema</code> automatically discovers cluster catalogs when <code>config.yaml</code> exists. Before creating a configuration, pass the catalog explicitly as shown above.</p>

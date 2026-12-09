@@ -3068,14 +3068,17 @@ You're not viewing the latest stable version.
 <li>Repeated <code>--catalog</code> flags append command-specific catalogs after the cluster catalogs.</li>
 </ol>
 <p>New configurations use kubara's general catalog unless catalogs are supplied during <code>init</code>. The selected catalog references are stored on the cluster:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">bootstrapCatalog</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oci://ghcr.io/kubara-io/catalogs/bootstrap:6.1.1</span>
-<span class="nt">clusters</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">production</span>
+<div class="highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">hub</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hub-01</span>
 <span class="w">    </span><span class="nt">catalogs</span><span class="p">:</span>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oci://ghcr.io/kubara-io/catalogs/general:7.0.0</span>
-<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oci://ghcr.io/acme/platform-catalogs/security:2.1.0</span>
+<span class="w">  </span><span class="nt">spokes</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">spoke-01</span>
+<span class="w">      </span><span class="nt">catalogs</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oci://ghcr.io/kubara-io/catalogs/general:7.0.0</span>
 </code></pre></div>
-<p><code>bootstrapCatalog</code> is optional. When omitted or empty, kubara uses its versioned default bootstrap catalog. The bootstrap services <code>argo-cd</code> and <code>bootstrap-crds</code> are always part of the foundation and are not configurable entries under <code>clusters[].services</code>.</p>
+<p><code>spec.bootstrapCatalog</code> is optional. When omitted or empty, kubara uses its versioned default bootstrap catalog. The bootstrap services <code>argo-cd</code>, <code>bootstrap-crds</code>, and <code>cluster-credential-rotator</code> are always part of the foundation and are not configurable entries under <code>spec.hub.services</code> or <code>spec.spokes[].services</code>.</p>
 <p>The official bootstrap and general catalogs are maintained in <a href="https://github.com/kubara-io/catalogs" target="_blank" rel="noopener">kubara-io/catalogs</a>; choose released versions from <a href="https://github.com/kubara-io/catalogs/releases" target="_blank" rel="noopener">its releases</a>.</p>
 <p>Use <code>--catalog</code> to add catalogs for a command:</p>
 <p>Examples:</p>
@@ -3178,7 +3181,7 @@ kubara<span class="w"> </span>generate<span class="w"> </span>--catalog<span cla
 <p>For each cluster, kubara:</p>
 <ol>
 <li>Loads the bootstrap catalog.</li>
-<li>Loads <code>clusters[].catalogs</code> in their listed order.</li>
+<li>Loads the cluster's <code>catalogs</code> list (<code>spec.hub.catalogs</code> or <code>spec.spokes[].catalogs</code>) in its listed order.</li>
 <li>Appends repeated <code>--catalog</code> values in command-line order.</li>
 <li>Removes duplicate references while preserving the first occurrence.</li>
 <li>Merges service definitions by <code>metadata.name</code>.</li>

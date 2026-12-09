@@ -2775,7 +2775,7 @@ You're not viewing the latest stable version.
 <ol>
 <li>
 <p><strong>Verify your <code>config.yaml</code>:</strong>
-   Ensure each cluster in <code>spec.clusters</code> has explicit <code>name</code>, <code>stage</code>, and <code>argocd.repo.git</code> URLs. These are no longer read from <code>.env</code>.</p>
+   Ensure <code>spec.hub</code> (and each entry in <code>spec.spokes</code>) has explicit <code>name</code> and <code>stage</code>, and that <code>spec.gitops.repo.git</code> has explicit repository URLs (older <code>v1alpha6</code> configs using top-level <code>clusters</code> and per-cluster <code>argocd.repo.git</code> are migrated automatically). These values are no longer read from <code>.env</code>.</p>
 </li>
 <li>
 <p><strong>Clean up your <code>.env</code> (if used):</strong></p>

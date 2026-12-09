@@ -115,7 +115,7 @@ kubara init \
   --catalog-overwrite
 ```
 
-The bootstrap reference is stored in the root `bootstrapCatalog` field, while repeated `--catalog` values are stored on the generated cluster. Local paths are resolved relative to `--work-dir` when kubara loads them.
+The bootstrap reference is stored in `spec.bootstrapCatalog`, while repeated `--catalog` values are stored in `spec.hub.catalogs`. Local paths are resolved relative to `--work-dir` when kubara loads them.
 
 Use `--renovate=false` if your repository does not use Renovate:
 
@@ -150,7 +150,7 @@ For editor integration (e.g. VS Code with YAML language server), reference the s
 ### 1.5 Update and Prepare Templates
 
 !!! info
-    What is "type:" in `config.yaml`: `hub` is your hub cluster, `spoke` is your spoke cluster [Hub and Spoke Cluster](../7_architecture/architecture_overview.md#hubnspoke)
+    See [Hub and Spoke Clusters](../7_architecture/architecture_overview.md#hubnspoke) for an explanation of the differences between cluster types.
 
 !!! tip
     **Not using STACKIT Edge?** Just remove the load balancer IPs from your `config.yaml`.  
@@ -160,35 +160,68 @@ For editor integration (e.g. VS Code with YAML language server), reference the s
 Example:
 
 ```yaml
-bootstrapCatalog: oci://ghcr.io/kubara-io/catalogs/bootstrap:6.1.1
-clusters:
-  - name: project-name-from-env-file
-    stage: project-stage-something-like-dev
-    type: <hub or spoke>
-    dnsName: <cp.demo-42.stackit.run>
-    # Hint: If you don't use an SSO provider, you can set ssoOrg and ssoTeam to "none"
-    ssoOrg: <oidc-org> 
-    ssoTeam: <org-team>
+apiVersion: kubara.io/v1alpha7
+kind: PlatformSetup
+metadata:
+  name: example
+spec:
+  gitops:
+    clusterSecrets:
+      provider: auto-rotator
+    engine: argocd
+    repo:
+      authMode: https
+      git:
+        components:
+          targetRevision: main
+          url: https://git.example.com/platform/repo.git
+        configs:
+          targetRevision: main
+          url: https://git.example.com/platform/repo.git
+    selfManaged: enabled
+  hub:
     catalogs:
       - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
-    terraform:
-      provider: stackit # currently supported: stackit, t-cloud-public
-      projectId: <project-id-or-tenant-name>
-      kubernetesType: <ske, edge or cce>
-      kubernetesVersion: "1.36" # select a minor version supported by your provider
-      dns:
-        name: <dns-name>
-        email: <email>
-...
-    services:  
-      ...
+    dnsName: <subdomain.my-domain.com>
+    name: <cluster-name>
+    networking:
+      ingress:
+        className: traefik
+      type: ingress
+    services:
+      # ...
       metallb:
         status: enabled
         config:
           loadBalancerAddressPool:
-            - 0.0.0.0
+            - 0.0.0.0/32
           publicLoadBalancerIPs: 0.0.0.0
-...
+      # ...
+    ssoOrg: <my-org>
+    ssoTeam: <my-team>
+    stage: <stage>
+    terraform:
+      dns:
+        email: <your-email@my-domain.com>
+        name: <subdomain.my-domain.com>
+      kubernetesType: <edge, ske or cce>
+      kubernetesVersion: "1.36"
+      projectId: <project-id>
+      provider: none
+  # Optional spoke clusters managed from the hub:
+  spokes:
+    - name: <spoke-cluster-name>
+      stage: <stage>
+      dnsName: <spoke.my-domain.com>
+      # Optional per-spoke GitOps overrides:
+      gitopsOverrides:
+        targetRevision: staging
+      catalogs:
+        - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
+      services:
+        cert-manager:
+          status: enabled
+        # ...
 ```
 
 The Kubernetes version above is a generic example. For STACKIT SKE, select a currently
@@ -197,7 +230,7 @@ supported version as described in [STACKIT SKE configuration](../3_infrastructur
 
 `terraform.projectId` is provider-specific. For `t-cloud-public`, use the T Cloud Public tenant/project name that the Terraform provider expects as `tenant_name`, not a UUID.
 
-`bootstrapCatalog` is optional and defaults to kubara's versioned bootstrap catalog. It provides the fixed `argo-cd`, `bootstrap-crds`, and `cluster-credential-rotator` services, which do not appear under the configurable `services` map. Each cluster's ordered `catalogs` list provides its configurable platform services and templates.
+`spec.bootstrapCatalog` is optional and defaults to kubara's versioned bootstrap catalog. It provides the fixed `argo-cd`, `bootstrap-crds`, and `cluster-credential-rotator` services, which do not appear under the configurable `services` map. Each cluster's ordered `catalogs` list provides its configurable platform services and templates.
 
 `networking.type` defaults to `ingress`, and `networking.ingress.className` defaults to `traefik`. Set it explicitly when using a different ingress controller.
 Each service also accepts an optional `networking.annotations` map under `services.<service>.networking.annotations` that is merged with kubara's defaults, allowing you to add controller-specific annotations without overwriting the full set.

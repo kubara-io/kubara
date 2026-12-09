@@ -3112,8 +3112,9 @@ You do not need to pre-enter a public IP for that path.</p>
 </code></pre></div>
 <p>Use the selected host public IP for DNS <code>A</code> records (for example your ingress hostname).</p>
 <p>For the STACKIT VM-based single-node example, set these values in the <code>metallb</code> service config in your <code>config.yaml</code> before running <code>kubara generate --helm</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">clusters</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="c1"># ...</span>
+<div class="highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">hub</span><span class="p">:</span><span class="w"> </span><span class="c1"># or an entry under spec.spokes</span>
+<span class="w">    </span><span class="c1"># ...</span>
 <span class="w">    </span><span class="nt">services</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">metallb</span><span class="p">:</span>
 <span class="w">        </span><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">enabled</span>

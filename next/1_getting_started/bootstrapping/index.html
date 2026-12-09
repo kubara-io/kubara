@@ -3314,7 +3314,7 @@ For private Git hosts, add trusted host keys to the generated Argo CD values bef
 <span class="w">  </span>--catalog<span class="w"> </span>./company-platform<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--catalog-overwrite
 </code></pre></div>
-<p>The bootstrap reference is stored in the root <code>bootstrapCatalog</code> field, while repeated <code>--catalog</code> values are stored on the generated cluster. Local paths are resolved relative to <code>--work-dir</code> when kubara loads them.</p>
+<p>The bootstrap reference is stored in <code>spec.bootstrapCatalog</code>, while repeated <code>--catalog</code> values are stored in <code>spec.hub.catalogs</code>. Local paths are resolved relative to <code>--work-dir</code> when kubara loads them.</p>
 <p>Use <code>--renovate=false</code> if your repository does not use Renovate:</p>
 <div class="highlight"><pre><span></span><code>kubara<span class="w"> </span>init<span class="w"> </span>--renovate<span class="o">=</span><span class="nb">false</span>
 </code></pre></div>
@@ -3336,7 +3336,7 @@ You can set a custom output file:</p>
 <h3 id="15-update-and-prepare-templates">1.5 Update and Prepare Templates</h3>
 <div class="admonition info">
 <p class="admonition-title">Info</p>
-<p>What is "type:" in <code>config.yaml</code>: <code>hub</code> is your hub cluster, <code>spoke</code> is your spoke cluster <a href="../../7_architecture/architecture_overview/#hubnspoke">Hub and Spoke Cluster</a></p>
+<p>See <a href="../../7_architecture/architecture_overview/#hubnspoke">Hub and Spoke Clusters</a> for an explanation of the differences between cluster types.</p>
 </div>
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
@@ -3344,40 +3344,73 @@ You can set a custom output file:</p>
 <strong>Not using an SSO provider?</strong> Just set the ssoOrg and ssoTeam to "none"</p>
 </div>
 <p>Example:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">bootstrapCatalog</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oci://ghcr.io/kubara-io/catalogs/bootstrap:6.1.1</span>
-<span class="nt">clusters</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">project-name-from-env-file</span>
-<span class="w">    </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">project-stage-something-like-dev</span>
-<span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;hub or spoke&gt;</span>
-<span class="w">    </span><span class="nt">dnsName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;cp.demo-42.stackit.run&gt;</span>
-<span class="w">    </span><span class="c1"># Hint: If you don't use an SSO provider, you can set ssoOrg and ssoTeam to "none"</span>
-<span class="w">    </span><span class="nt">ssoOrg</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;oidc-org&gt;</span><span class="w"> </span>
-<span class="w">    </span><span class="nt">ssoTeam</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;org-team&gt;</span>
+<div class="highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kubara.io/v1alpha7</span>
+<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">PlatformSetup</span>
+<span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">example</span>
+<span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">gitops</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">clusterSecrets</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">provider</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">auto-rotator</span>
+<span class="w">    </span><span class="nt">engine</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">argocd</span>
+<span class="w">    </span><span class="nt">repo</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">authMode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https</span>
+<span class="w">      </span><span class="nt">git</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">components</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">targetRevision</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">main</span>
+<span class="w">          </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://git.example.com/platform/repo.git</span>
+<span class="w">        </span><span class="nt">configs</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">targetRevision</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">main</span>
+<span class="w">          </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://git.example.com/platform/repo.git</span>
+<span class="w">    </span><span class="nt">selfManaged</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">enabled</span>
+<span class="w">  </span><span class="nt">hub</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">catalogs</span><span class="p">:</span>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oci://ghcr.io/kubara-io/catalogs/general:7.0.0</span>
-<span class="w">    </span><span class="nt">terraform</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">provider</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stackit</span><span class="w"> </span><span class="c1"># currently supported: stackit, t-cloud-public</span>
-<span class="w">      </span><span class="nt">projectId</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;project-id-or-tenant-name&gt;</span>
-<span class="w">      </span><span class="nt">kubernetesType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;ske, edge or cce&gt;</span>
-<span class="w">      </span><span class="nt">kubernetesVersion</span><span class="p">:</span><span class="w"> </span><span class="s">"1.36"</span><span class="w"> </span><span class="c1"># select a minor version supported by your provider</span>
-<span class="w">      </span><span class="nt">dns</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;dns-name&gt;</span>
-<span class="w">        </span><span class="nt">email</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;email&gt;</span>
-<span class="nn">...</span>
-<span class="w">    </span><span class="nt">services</span><span class="p">:</span><span class="w">  </span>
-<span class="w">      </span><span class="l l-Scalar l-Scalar-Plain">...</span>
-<span class="w">      </span><span class="l l-Scalar l-Scalar-Plain">metallb</span><span class="p p-Indicator">:</span>
+<span class="w">    </span><span class="nt">dnsName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;subdomain.my-domain.com&gt;</span>
+<span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;cluster-name&gt;</span>
+<span class="w">    </span><span class="nt">networking</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">ingress</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">className</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">traefik</span>
+<span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ingress</span>
+<span class="w">    </span><span class="nt">services</span><span class="p">:</span>
+<span class="w">      </span><span class="c1"># ...</span>
+<span class="w">      </span><span class="nt">metallb</span><span class="p">:</span>
 <span class="w">        </span><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">enabled</span>
 <span class="w">        </span><span class="nt">config</span><span class="p">:</span>
 <span class="w">          </span><span class="nt">loadBalancerAddressPool</span><span class="p">:</span>
-<span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0.0.0</span>
+<span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0.0.0/32</span>
 <span class="w">          </span><span class="nt">publicLoadBalancerIPs</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0.0.0</span>
-<span class="nn">...</span>
+<span class="w">      </span><span class="c1"># ...</span>
+<span class="w">    </span><span class="nt">ssoOrg</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;my-org&gt;</span>
+<span class="w">    </span><span class="nt">ssoTeam</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;my-team&gt;</span>
+<span class="w">    </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;stage&gt;</span>
+<span class="w">    </span><span class="nt">terraform</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">dns</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">email</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;your-email@my-domain.com&gt;</span>
+<span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;subdomain.my-domain.com&gt;</span>
+<span class="w">      </span><span class="nt">kubernetesType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;edge, ske or cce&gt;</span>
+<span class="w">      </span><span class="nt">kubernetesVersion</span><span class="p">:</span><span class="w"> </span><span class="s">"1.36"</span>
+<span class="w">      </span><span class="nt">projectId</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;project-id&gt;</span>
+<span class="w">      </span><span class="nt">provider</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">none</span>
+<span class="w">  </span><span class="c1"># Optional spoke clusters managed from the hub:</span>
+<span class="w">  </span><span class="nt">spokes</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;spoke-cluster-name&gt;</span>
+<span class="w">      </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;stage&gt;</span>
+<span class="w">      </span><span class="nt">dnsName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;spoke.my-domain.com&gt;</span>
+<span class="w">      </span><span class="c1"># Optional per-spoke GitOps overrides:</span>
+<span class="w">      </span><span class="nt">gitopsOverrides</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">targetRevision</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">staging</span>
+<span class="w">      </span><span class="nt">catalogs</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oci://ghcr.io/kubara-io/catalogs/general:7.0.0</span>
+<span class="w">      </span><span class="nt">services</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">cert-manager</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">enabled</span>
+<span class="w">        </span><span class="c1"># ...</span>
 </code></pre></div>
 <p>The Kubernetes version above is a generic example. For STACKIT SKE, select a currently
 supported version as described in <a href="../../3_infrastructure/stackit_ske/#configuration">STACKIT SKE configuration</a>.</p>
 <p><code>terraform.projectId</code> is provider-specific. For <code>t-cloud-public</code>, use the T Cloud Public tenant/project name that the Terraform provider expects as <code>tenant_name</code>, not a UUID.</p>
-<p><code>bootstrapCatalog</code> is optional and defaults to kubara's versioned bootstrap catalog. It provides the fixed <code>argo-cd</code>, <code>bootstrap-crds</code>, and <code>cluster-credential-rotator</code> services, which do not appear under the configurable <code>services</code> map. Each cluster's ordered <code>catalogs</code> list provides its configurable platform services and templates.</p>
+<p><code>spec.bootstrapCatalog</code> is optional and defaults to kubara's versioned bootstrap catalog. It provides the fixed <code>argo-cd</code>, <code>bootstrap-crds</code>, and <code>cluster-credential-rotator</code> services, which do not appear under the configurable <code>services</code> map. Each cluster's ordered <code>catalogs</code> list provides its configurable platform services and templates.</p>
 <p><code>networking.type</code> defaults to <code>ingress</code>, and <code>networking.ingress.className</code> defaults to <code>traefik</code>. Set it explicitly when using a different ingress controller.
 Each service also accepts an optional <code>networking.annotations</code> map under <code>services.&lt;service&gt;.networking.annotations</code> that is merged with kubara's defaults, allowing you to add controller-specific annotations without overwriting the full set.
 User-provided annotations are merged on top using <code>mergeOverwrite</code>: equal keys are overwritten, while kubara default keys that are not present in the override remain.</p>

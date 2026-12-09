@@ -2966,10 +2966,9 @@ before you will feel right at home.</p>
 <ul>
 <li><code>.cluster.name</code></li>
 <li><code>.cluster.stage</code></li>
-<li><code>.cluster.type</code></li>
+<li><code>.cluster.type</code> <em>(derived at runtime from <code>hub</code> vs <code>spokes</code>; not set in <code>config.yaml</code>)</em></li>
 <li><code>.cluster.dnsName</code></li>
 <li><code>.cluster.networking.ingress.className</code></li>
-<li><code>.cluster.publicLoadbalancerIP</code></li>
 <li><code>.cluster.terraform.provider</code></li>
 </ul>
 <p>It also includes the current cluster's resolved services under:</p>
@@ -3027,7 +3026,7 @@ Templates supporting older CLI versions can fall back to this field.</p>
 <li><code>.gitops.helmRepo.url</code> (optional Helm chart repository)</li>
 <li><code>.gitops.clusterSecrets.provider</code> (optional spoke credential provisioning provider)</li>
 </ul>
-<p>kubara migrates <code>v1alpha6</code> configs to <code>v1alpha7</code>, moving <code>clusters[].argocd</code> to top-level <code>gitops</code> with <code>engine: argocd</code>, promoting the hub cluster to top-level <code>hub</code>, moving spoke clusters to top-level <code>spokes</code>, and removing the redundant <code>type</code> and <code>argocd</code> fields. For existing catalogs, <code>.cluster.type</code> and <code>.cluster.argocd</code> (on the hub) are populated in memory for backwards compatibility.</p>
+<p>kubara migrates <code>v1alpha6</code> configs to <code>v1alpha7</code> (<code>PlatformSetup</code>), moving <code>clusters[].argocd</code> to <code>spec.gitops</code> with <code>engine: argocd</code>, promoting the hub cluster to <code>spec.hub</code>, moving spoke clusters to <code>spec.spokes</code>, and removing the redundant <code>type</code> and <code>argocd</code> fields. For existing catalogs, <code>.cluster.type</code> and <code>.cluster.argocd</code> (on the hub) are populated in memory for backwards compatibility.</p>
 <p>Spoke clusters can optionally define <code>gitopsOverrides</code> (such as <code>targetRevision</code> or <code>path</code>) to override selected top-level GitOps settings, which is exposed under <code>.cluster.gitopsOverrides</code> (on the spoke) and <code>.spokes[].gitopsOverrides</code> (on the hub).</p>
 <h3 id="catalog"><code>.catalog</code></h3>
 <p><code>.catalog</code> exposes catalog metadata for all known services.</p>
