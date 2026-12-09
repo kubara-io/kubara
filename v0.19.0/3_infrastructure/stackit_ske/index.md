@@ -40,14 +40,16 @@ The measured components are:
 Use these values in `config.yaml`:
 
 ```yaml
-terraform:
-  provider: stackit
-  projectId: <project-id>
-  kubernetesType: ske
-  kubernetesVersion: "1.36"
-  dns:
-    name: <dns-name>
-    email: <email>
+spec:
+  hub: # or an entry under spec.spokes
+    terraform:
+      provider: stackit
+      projectId: <project-id>
+      kubernetesType: ske
+      kubernetesVersion: "1.36"
+      dns:
+        name: <dns-name>
+        email: <email>
 ```
 
 For STACKIT SKE, set `projectId` to the STACKIT project ID that should own the DNS zone, IAM resources, Secrets Manager, optional Velero bucket, and the SKE cluster.

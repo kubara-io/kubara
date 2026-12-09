@@ -2889,8 +2889,9 @@ cert-manager handles requesting, renewing, and storing certificates so that your
 <hr />
 <h2 id="configuration-in-configyaml">Configuration in <code>config.yaml</code></h2>
 <h3 id="example">Example</h3>
-<div class="highlight"><pre><span></span><code><span class="nt">clusters</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-cluster</span>
+<div class="highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">hub</span><span class="p">:</span><span class="w"> </span><span class="c1"># or an entry under spec.spokes</span>
+<span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-cluster</span>
 <span class="w">    </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">prod</span>
 
 <span class="w">    </span><span class="nt">dnsName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">example.com</span>

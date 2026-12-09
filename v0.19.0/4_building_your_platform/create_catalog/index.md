@@ -136,11 +136,17 @@ Pass the **catalog root**, not only `services/`, when you also want kubara to lo
 You can also assign catalogs directly to a cluster:
 
 ```yaml
-clusters:
-  - name: production
+spec:
+  hub:
+    name: production
     catalogs:
       - ./my-catalog
       - oci://ghcr.io/acme/platform-catalogs/security:1.4.0
+  spokes:
+    - name: workload-01
+      catalogs:
+        - ./my-catalog
+        - oci://ghcr.io/acme/platform-catalogs/security:1.4.0
 ```
 
 Catalog order is significant. Cluster catalogs are loaded first in the listed order, followed by repeated `--catalog` values. Local references are resolved relative to `--work-dir`.

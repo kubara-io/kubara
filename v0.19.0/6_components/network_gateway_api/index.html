@@ -2857,9 +2857,10 @@ You're not viewing the latest stable version.
 </ol>
 <hr />
 <h2 id="configuration-in-configyaml">Configuration in <code>config.yaml</code></h2>
-<p>To enable Gateway API on your cluster, configure the <code>.cluster.networking</code> block in <code>config.yaml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">clusters</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-cluster</span>
+<p>To enable Gateway API on your cluster, configure the <code>networking</code> block under <code>spec.hub</code> (or an entry in <code>spec.spokes</code>) in <code>config.yaml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">spec</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">hub</span><span class="p">:</span><span class="w"> </span><span class="c1"># or an entry under spec.spokes</span>
+<span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-cluster</span>
 <span class="w">    </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">dev</span>
 <span class="w">    </span><span class="nt">dnsName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-cluster.example.com</span>
 

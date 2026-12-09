@@ -66,15 +66,18 @@ kubara resolves catalogs in layers:
 New configurations use kubara's general catalog unless catalogs are supplied during `init`. The selected catalog references are stored on the cluster:
 
 ```yaml
-bootstrapCatalog: oci://ghcr.io/kubara-io/catalogs/bootstrap:6.1.1
-clusters:
-  - name: production
+spec:
+  hub:
+    name: hub-01
     catalogs:
       - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
-      - oci://ghcr.io/acme/platform-catalogs/security:2.1.0
+  spokes:
+    - name: spoke-01
+      catalogs:
+        - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
 ```
 
-`bootstrapCatalog` is optional. When omitted or empty, kubara uses its versioned default bootstrap catalog. The bootstrap services `argo-cd` and `bootstrap-crds` are always part of the foundation and are not configurable entries under `clusters[].services`.
+`spec.bootstrapCatalog` is optional. When omitted or empty, kubara uses its versioned default bootstrap catalog. The bootstrap services `argo-cd`, `bootstrap-crds`, and `cluster-credential-rotator` are always part of the foundation and are not configurable entries under `spec.hub.services` or `spec.spokes[].services`.
 
 The official bootstrap and general catalogs are maintained in [kubara-io/catalogs](https://github.com/kubara-io/catalogs); choose released versions from [its releases](https://github.com/kubara-io/catalogs/releases).
 
@@ -209,7 +212,7 @@ Without `--catalog-overwrite`, kubara rejects collisions between service definit
 For each cluster, kubara:
 
 1. Loads the bootstrap catalog.
-2. Loads `clusters[].catalogs` in their listed order.
+2. Loads the cluster's `catalogs` list (`spec.hub.catalogs` or `spec.spokes[].catalogs`) in its listed order.
 3. Appends repeated `--catalog` values in command-line order.
 4. Removes duplicate references while preserving the first occurrence.
 5. Merges service definitions by `metadata.name`.

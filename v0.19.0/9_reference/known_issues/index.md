@@ -6,7 +6,7 @@ For a more complete list of open issues for Kubara please take a look at the [Gi
 
 ## Bootstrap race condition between Argo CD and External-Secrets when using OAuth2 Proxy / SSO
 
-If SSO is enabled via `oauth2Proxy: enabled`, it can happen that Argo CD and external-secrets are syncing 
+If SSO is enabled via `services.oauth2-proxy.status: enabled`, it can happen that Argo CD and external-secrets are syncing 
 simultaneously. Sometimes causing the Dex component of Argo CD to (re)start before the secret for the OAuth2 Proxy 
 integration is ready. Which leads to a running pod without the correct credentials. 
 

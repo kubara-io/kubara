@@ -43,8 +43,9 @@ cert-manager handles requesting, renewing, and storing certificates so that your
 ### Example
 
 ```yaml
-clusters:
-  - name: my-cluster
+spec:
+  hub: # or an entry under spec.spokes
+    name: my-cluster
     stage: prod
 
     dnsName: example.com
