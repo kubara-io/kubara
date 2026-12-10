@@ -68,6 +68,7 @@ func NewRootCmd(ver string) *cli.Command {
 			NewGenerateCmd(),
 			NewBootstrapCmd(),
 			NewSchemaCmd(),
+			NewExplainCmd(),
 			NewAgentsCmd(),
 			catalog.NewCatalogCommand(),
 			cluster.NewClusterCommand(),

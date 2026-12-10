@@ -153,6 +153,20 @@ Generate a JSON schema for the config yaml structure
 
 Shows a list of commands or help for one command
 
+## explain
+
+Explain fields of the PlatformSetup configuration
+
+>kubara explain FIELD_PATH [--api-version VERSION]
+
+**--api-version**="": API version to explain (e.g. kubara.io/v1alpha7 or v1alpha7)
+
+**--help, -h**: show help (default: false)
+
+### help, h
+
+Shows a list of commands or help for one command
+
 ## agents
 
 Scaffold an onboarding file for AI coding assistants (AGENTS.md)

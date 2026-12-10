@@ -147,6 +147,14 @@ For editor integration (e.g. VS Code with YAML language server), reference the s
 # yaml-language-server: $schema=./config.schema.json
 ```
 
+To inspect individual configuration fields, types, constraints, and validation rules directly in your terminal (similar to `kubectl explain`), run:
+
+```bash
+kubara explain platformsetup
+kubara explain spec.hub.terraform
+kubara explain spec.gitops.repo --api-version kubara.io/v1alpha7
+```
+
 ### 1.5 Update and Prepare Templates
 
 !!! info
