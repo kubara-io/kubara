@@ -29,6 +29,7 @@ func TestBuildEnabledServiceTemplatePathPredicate_SkipsDisabledConfigsService(t 
 				},
 			},
 		},
+		config.GitOpsEngineArgoCD,
 	)
 
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "loki", "values.generated.yaml.tplt")))
@@ -44,11 +45,36 @@ func TestBuildEnabledServiceTemplatePathPredicate_AlwaysIncludesBootstrapService
 						ChartPath: "argo-cd",
 					},
 				},
+				"flux": {
+					Spec: catalog.ServiceSpec{
+						ChartPath: "flux",
+					},
+				},
 			},
 		},
+		config.GitOpsEngineArgoCD,
 	)
 
 	assert.True(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
+	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "flux", "values.generated.yaml.tplt")))
+}
+
+func TestBuildEnabledServiceTemplatePathPredicate_SelectsActiveGitOpsEngine(t *testing.T) {
+	cat := catalog.Catalog{
+		Services: map[string]catalog.ServiceDefinition{
+			"argo-cd": {Spec: catalog.ServiceSpec{ChartPath: "argo-cd"}},
+			"flux":    {Spec: catalog.ServiceSpec{ChartPath: "flux"}},
+			"bootstrap-crds": {
+				Spec: catalog.ServiceSpec{ChartPath: "bootstrap-crds"},
+			},
+		},
+	}
+
+	predicate := buildServiceTemplateFilter(config.Cluster{}, cat, config.GitOpsEngineFlux)
+
+	assert.True(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "flux", "values.generated.yaml.tplt")))
+	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
+	assert.True(t, predicate(filepath.Join(render.DefaultPlatformComponentsPath, render.Helm.String(), "bootstrap-crds", "Chart.yaml")))
 }
 
 func TestBuildTemplateContext_IncludesEmptyHelmRepoWhenUnconfigured(t *testing.T) {
@@ -103,6 +129,7 @@ func TestBuildEnabledServiceTemplatePathPredicate_SkipsHubOnlyBootstrapServiceFo
 				},
 			},
 		},
+		config.GitOpsEngineArgoCD,
 	)
 
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))

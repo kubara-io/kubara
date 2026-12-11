@@ -273,8 +273,12 @@ func serviceNameFromTemplatePath(chartPathServiceIndex map[string]string, path s
 	}
 }
 
-func buildServiceTemplateFilter(cluster config.Cluster, cat catalog.Catalog) render.TemplatePathPredicate {
+func buildServiceTemplateFilter(cluster config.Cluster, cat catalog.Catalog, engine config.GitOpsEngine) render.TemplatePathPredicate {
 	chartPathServiceIndex := buildChartPathServiceIndex(cat)
+	activeEngineService, err := catalog.BootstrapServiceForEngine(string(engine))
+	if err != nil {
+		activeEngineService = catalog.BootstrapServiceArgoCD
+	}
 
 	return func(path string) bool {
 		serviceName := serviceNameFromTemplatePath(chartPathServiceIndex, path)
@@ -288,6 +292,9 @@ func buildServiceTemplateFilter(cluster config.Cluster, cat catalog.Catalog) ren
 		}
 
 		if catalog.IsBootstrapService(serviceName) {
+			if catalog.IsGitOpsEngineBootstrapService(serviceName) {
+				return serviceName == activeEngineService
+			}
 			return true
 		}
 
@@ -361,7 +368,11 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 				return nil, fmt.Errorf("resolve provider for cluster %q: %w", cluster.Name, err)
 			}
 		}
-		pathPredicate := buildServiceTemplateFilter(cluster, cat)
+		var engine config.GitOpsEngine
+		if cnf.GitOps != nil {
+			engine = cnf.GitOps.Engine
+		}
+		pathPredicate := buildServiceTemplateFilter(cluster, cat, engine)
 		if o.TemplateType == render.All && provider == "" {
 			enabledPath := pathPredicate
 			pathPredicate = func(path string) bool {
@@ -390,6 +401,9 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 		for _, result := range clusterTplResults {
 			if result.Error != nil {
 				return nil, fmt.Errorf("template error: %w", result.Error)
+			}
+			if strings.HasSuffix(result.Path, ".tplt") && strings.TrimSpace(result.Content) == "" {
+				continue
 			}
 			result.Path = filepath.Clean(o.resolveOutputPath(result, cluster.Name))
 			if index, exists := resultIndex[result.Path]; exists {

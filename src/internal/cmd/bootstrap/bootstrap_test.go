@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kubara-io/kubara/internal/catalog"
+	"github.com/kubara-io/kubara/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	v1 "k8s.io/api/core/v1"
@@ -65,6 +66,16 @@ func TestLocalCompletionMessageUsesWizardLoginOnly(t *testing.T) {
 	assert.Contains(t, actual, "https://openbao.127.0.0.1.traefik.me/ui")
 	assert.NotContains(t, actual, "login with root")
 	assert.Contains(t, actual, "Retrieve the generated local OpenBao root token")
+}
+
+func TestFluxCompletionMessage(t *testing.T) {
+	actual := CreateCompletionMessage(CompletionLogConfig{
+		Engine: config.GitOpsEngineFlux,
+	})
+
+	assert.Contains(t, actual, "Flux bootstrap complete!")
+	assert.Contains(t, actual, "flux-system")
+	assert.NotContains(t, actual, "Argo CD")
 }
 
 func TestBuildLocalTraefikBootstrapServiceMatchesHelmOwnershipMetadata(t *testing.T) {
