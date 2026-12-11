@@ -11,6 +11,8 @@ permissions:
 env:
   TERRAFORM_DOCS_VERSION: "0.20.0"
   TERRAFORM_DOCS_OS_ARCH: "linux-amd64"
+  # SHA256 of terraform-docs-v0.20.0-linux-amd64.tar.gz from upstream .sha256sum; update when changing TERRAFORM_DOCS_VERSION
+  TERRAFORM_DOCS_SHA256: "34ae01772412bb11474e6718ea62113e38ff5964ee570a98c69fafe3a6dff286"
 
 jobs:
   pre-commit:
@@ -38,7 +40,9 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           curl -fsSL -o /tmp/td.tgz \
             "https://github.com/terraform-docs/terraform-docs/releases/download/v${TERRAFORM_DOCS_VERSION}/terraform-docs-v${TERRAFORM_DOCS_VERSION}-${TERRAFORM_DOCS_OS_ARCH}.tar.gz"
+          echo "${TERRAFORM_DOCS_SHA256}  /tmp/td.tgz" | sha256sum -c -
           tar -xzf /tmp/td.tgz -C "$HOME/.local/bin" terraform-docs
+          rm -f /tmp/td.tgz
           chmod +x "$HOME/.local/bin/terraform-docs"
 
       - name: verify terraform-docs

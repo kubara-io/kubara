@@ -260,13 +260,14 @@ while read -r render_file; do
   # so strict validation doesn't choke on nulls.
   yq eval -i 'select(.kind == "CustomResourceDefinition") |= del(.status)' "$render_file"
 
+  # Pin yannh/kubernetes-json-schema to master HEAD (2026-12-11) instead of a moving branch
   if ! kubeconform \
       -output pretty \
       -strict \
       -kubernetes-version="$KUBE_VERSION" \
       -schema-location "$SCHEMA_POOL/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
       -schema-location default \
-      -schema-location "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{.NormalizedKubernetesVersion}}/{{.ResourceKind}}.json" \
+      -schema-location "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/8f3a9bddccbbf525cf0ec3580f752659011e1fa8/{{.NormalizedKubernetesVersion}}/{{.ResourceKind}}.json" \
       # ignored because not part of baseline k8s schemas
       # https://github.com/yannh/kubernetes-json-schema/issues/44
       -skip snapshot.storage.k8s.io/v1/VolumeSnapshotClass \
