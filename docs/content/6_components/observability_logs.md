@@ -53,3 +53,15 @@ Kubara configures JSON logging where supported. Not all components support it, s
 - Maintain consistent labels - especially `app`, `loglevel`, `team`, etc.
 - Leverage Grafana's "Live Tail" feature for real-time log monitoring.
 - Combine logs with metrics for faster root cause analysis (e.g., using "Split View").
+
+## Chart Migration & Custom Overrides
+
+Starting with the `general` catalog release migrating Loki to [`grafana-community/helm-charts`](https://github.com/grafana-community/helm-charts) (`loki` chart `>= 22.0.0` / umbrella chart `>= 2.0.0`, addressing [GHSA-jmcf-mrh6-hp33](https://github.com/grafana-community/helm-charts/security/advisories/GHSA-jmcf-mrh6-hp33)):
+
+- **Default kubara setups:** No manual changes are required. Running `kubara generate` updates `deploymentMode` to `Monolithic` and removes deprecated keys (`loki.minio`, `loki.bloomCompactor`).
+- **Custom `values-*.yaml` overrides:**
+  - The upstream `values.schema.json` enforces `additionalProperties: false` at the chart root. Remove deprecated top-level keys such as `loki.minio`, `loki.bloomCompactor`, `loki.networkPolicy.flavor`, or `loki.rbac.pspEnabled`.
+  - Prometheus metrics and rules now use the `app_instance` label instead of `cluster` to identify the Loki release. Update custom dashboards or alerts filtering on `cluster=~"..."` accordingly.
+  - If you enable `loki.tenants` with gateway authentication, operational endpoints (`/flush`, `/ingester/*`, `/ring`, `/memberlist`, `/config`) are no longer exposed through the gateway (use `kubectl port-forward` instead), and `/ui/` is restricted to `gateway.admin`.
+
+For full upstream details, see the [Loki Helm chart upgrade guide](https://github.com/grafana-community/helm-charts/tree/main/charts/loki#upgrading).
