@@ -10,7 +10,7 @@ exclude: \.md$|__snapshot__
 repos:
   # Conventional Commits
   - repo: https://github.com/compilerla/conventional-pre-commit
-    rev: v4.3.0
+    rev: 5c3f3c61b143a94e9ab5d767ff4d0dc9d6801aa3  # frozen: v4.3.0
     hooks:
       - id: conventional-pre-commit
         stages:
@@ -18,7 +18,7 @@ repos:
         args: []
   # YAML
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: check-yaml
         exclude: templates/
@@ -28,7 +28,7 @@ repos:
       - id: trailing-whitespace
         exclude: \.md$|\.github/
   - repo: https://github.com/lyz-code/yamlfix/
-    rev: 1.19.1
+    rev: f857ca370af3db7e5e181373d45c06a148fac3f8  # frozen: 1.19.1
     hooks:
       - id: yamlfix
         args:
@@ -36,7 +36,7 @@ repos:
           - .pre-commit-config/yamlfix.toml
         exclude: templates/|\.md$|\.github/|src/internal/config/crd/kubara\.io_platformsetups\.yaml$
   - repo: https://github.com/adrienverge/yamllint.git
-    rev: v1.38.0
+    rev: cba56bcde1fdd01c1deb3f945e69764c291a6530  # frozen: v1.38.0
     hooks:
       - id: yamllint
         args:
