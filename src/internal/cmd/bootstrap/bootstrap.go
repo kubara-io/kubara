@@ -447,6 +447,7 @@ func bootstrapFlux(ctx context.Context, client *k8s.Client, opts *Options, fluxC
 	applyOpts := k8s.DefaultApplyOptions()
 	applyOpts.FieldManager = "kubara-flux-bootstrap"
 	applyOpts.ForceConflicts = true
+	applyOpts.DefaultNamespace = fluxChart.Namespace
 
 	if opts.DryRun {
 		log.Info().Msg("DRY RUN: Would apply Flux manifest")
@@ -509,6 +510,7 @@ func bootstrapArgoCD(ctx context.Context, client *k8s.Client, opts *Options, arg
 	applyOpts := k8s.DefaultApplyOptions()
 	applyOpts.FieldManager = "kubara-argocd-bootstrap"
 	applyOpts.ForceConflicts = true
+	applyOpts.DefaultNamespace = argoChart.Namespace
 
 	// TODO: Implement proper DryRun with client
 	if opts.DryRun {
