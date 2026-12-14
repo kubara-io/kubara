@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -248,4 +249,20 @@ func TestBuildTemplateContext_IncludesSpokesAndGitOpsOverrides(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "stage-branch", spokeOverrides["targetRevision"])
 	assert.Equal(t, "clusters/spoke-staging", spokeOverrides["path"])
+}
+
+func TestDiscoverExtraValuesFiles(t *testing.T) {
+	tmpDir := t.TempDir()
+	chartDir := filepath.Join(tmpDir, "hub-1", "helm", "cert-manager")
+	require.NoError(t, os.MkdirAll(chartDir, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values.generated.yaml"), []byte("{}"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "additional-values.yaml"), []byte("{}"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values-z.yaml"), []byte("{}"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values-additional.yaml"), []byte("{}"), 0o600))
+
+	got := discoverExtraValuesFiles(tmpDir, "hub-1")
+	assert.Equal(t, map[string][]string{
+		"cert-manager": {"additional-values.yaml", "values-additional.yaml", "values-z.yaml"},
+	}, got)
+	assert.Empty(t, discoverExtraValuesFiles(tmpDir, "missing-cluster"))
 }

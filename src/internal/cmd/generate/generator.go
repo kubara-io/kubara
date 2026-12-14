@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/kubara-io/kubara/internal/catalog"
@@ -37,10 +38,50 @@ type buildContext struct {
 	Spokes          []config.SpokeCluster
 	GitOps          *config.GitOps
 	GitOpsOverrides *config.GitOpsOverrides
+	PlatformConfigs string
+}
+
+// discoverExtraValuesFiles scans platform-configs/<cluster>/helm/<chartPath>/ for user-managed
+// override files (additional-values.yaml and values-*.yaml) and returns them keyed by chartPath.
+func discoverExtraValuesFiles(platformConfigsDir, clusterName string) map[string][]string {
+	result := map[string][]string{}
+	if platformConfigsDir == "" || clusterName == "" {
+		return result
+	}
+
+	helmDir := filepath.Join(platformConfigsDir, clusterName, render.Helm.String())
+	entries, err := os.ReadDir(helmDir)
+	if err != nil {
+		return result
+	}
+
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		chartPath := entry.Name()
+		chartDir := filepath.Join(helmDir, chartPath)
+		var files []string
+
+		if info, err := os.Stat(filepath.Join(chartDir, "additional-values.yaml")); err == nil && !info.IsDir() {
+			files = append(files, "additional-values.yaml")
+		}
+		matches, err := filepath.Glob(filepath.Join(chartDir, "values-*.yaml"))
+		if err == nil && len(matches) > 0 {
+			sort.Strings(matches)
+			for _, m := range matches {
+				files = append(files, filepath.Base(m))
+			}
+		}
+		if len(files) > 0 {
+			result[chartPath] = files
+		}
+	}
+	return result
 }
 
 // getSpokeClusters returns a list of all spoke clusters formatted for template rendering.
-func getSpokeClusters(spokes []config.SpokeCluster) ([]map[string]any, error) {
+func getSpokeClusters(spokes []config.SpokeCluster, platformConfigsDir string) ([]map[string]any, error) {
 	spokeMaps := make([]map[string]any, 0, len(spokes))
 	for _, spoke := range spokes {
 		if spoke.Type == "" {
@@ -51,6 +92,7 @@ func getSpokeClusters(spokes []config.SpokeCluster) ([]map[string]any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("convert spoke %q to map: %w", spoke.Name, err)
 		}
+		spokeMap["extraValuesFiles"] = discoverExtraValuesFiles(platformConfigsDir, spoke.Name)
 		spokeMaps = append(spokeMaps, spokeMap)
 	}
 	return spokeMaps, nil
@@ -70,6 +112,7 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 		}
 		clusterMap["gitopsOverrides"] = overridesMap
 	}
+	clusterMap["extraValuesFiles"] = discoverExtraValuesFiles(bctx.PlatformConfigs, cluster.Name)
 	if cluster.Terraform == nil {
 		clusterMap["terraform"] = map[string]any{
 			"provider": config.TerraformProviderNone,
@@ -116,7 +159,7 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 		}
 	}
 	if cluster.Type == config.Hub {
-		spokes, err := getSpokeClusters(bctx.Spokes)
+		spokes, err := getSpokeClusters(bctx.Spokes, bctx.PlatformConfigs)
 		if err != nil {
 			return nil, err
 		}
@@ -349,6 +392,7 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 			Spokes:          cnf.Spokes,
 			GitOps:          cnf.GitOps,
 			GitOpsOverrides: target.gitopsOverrides,
+			PlatformConfigs: o.PlatformConfigs,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("build template context for cluster %q: %w", cluster.Name, err)

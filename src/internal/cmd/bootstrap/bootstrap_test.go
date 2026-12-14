@@ -78,6 +78,22 @@ func TestFluxCompletionMessage(t *testing.T) {
 	assert.NotContains(t, actual, "Argo CD")
 }
 
+func TestLocalFluxCompletionMessage(t *testing.T) {
+	actual := CreateCompletionMessage(CompletionLogConfig{
+		Engine:         config.GitOpsEngineFlux,
+		Local:          true,
+		ClusterDNSName: "127.0.0.1.traefik.me",
+		WizardPassword: "magic",
+		OpenBaoHost:    "openbao.127.0.0.1.traefik.me",
+	})
+
+	assert.Contains(t, actual, "Local kubara Flux bootstrap complete!")
+	assert.Contains(t, actual, "flux-system")
+	assert.Contains(t, actual, "wizard / magic")
+	assert.Contains(t, actual, "https://openbao.127.0.0.1.traefik.me/ui")
+	assert.NotContains(t, actual, "argocd-server")
+}
+
 func TestBuildLocalTraefikBootstrapServiceMatchesHelmOwnershipMetadata(t *testing.T) {
 	service := buildLocalTraefikBootstrapService()
 
