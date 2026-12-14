@@ -657,18 +657,30 @@ Check Flux reconciliation status with:
     kubectl --kubeconfig .local/kind.kubeconfig get gitrepository,kustomization,helmrelease -n flux-system
 
 Useful links (once services are reconciled):
+  - Flux UI: https://flux.%s
   - Portal:  https://%s
   - Grafana: https://%s/grafana (wizard / %s)
   - OpenBao: https://%s/ui
+
+You can otherwise access Headlamp (when enabled in config.yaml) via:
+    kubectl --kubeconfig .local/kind.kubeconfig port-forward svc/headlamp -n headlamp 4466:80
+    then open http://localhost:4466 in your browser
+
+Create a Headlamp login token with:
+    kubectl --kubeconfig .local/kind.kubeconfig -n headlamp create token headlamp
 
 Retrieve the generated local OpenBao root token with:
     kubectl --kubeconfig .local/kind.kubeconfig -n openbao exec openbao-0 -c openbao -- \
       sh -c "tr -d '\n\r' < /openbao/data/local-bootstrap/init.json | sed -n 's/.*\"root_token\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p'"
 
-`, cfg.ClusterDNSName, cfg.ClusterDNSName, cfg.WizardPassword, cfg.OpenBaoHost)
+`, cfg.ClusterDNSName, cfg.ClusterDNSName, cfg.ClusterDNSName, cfg.WizardPassword, cfg.OpenBaoHost)
 		}
 
-		return `
+		fluxURLHint := ""
+		if cfg.ClusterDNSName != "" {
+			fluxURLHint = fmt.Sprintf(" or open: https://flux.%s (if headlamp & ingress are enabled)", cfg.ClusterDNSName)
+		}
+		return fmt.Sprintf(`
 🎉 Flux bootstrap complete!
 
 Flux v2 controllers are running in namespace "flux-system".
@@ -677,10 +689,20 @@ Check reconciliation status with:
 
     kubectl get gitrepository,kustomization,helmrelease -n flux-system
 
+Access the Flux UI (Headlamp, when enabled in config.yaml) via:
+
+    kubectl port-forward svc/headlamp -n headlamp 4466:80 --kubeconfig ...
+
+Then open: http://localhost:4466%s
+
+Create a Headlamp login token with:
+
+    kubectl -n headlamp create token headlamp --kubeconfig ...
+
 📝 Next steps:
 1. Ensure all generated files are committed and pushed to your Git repository
 2. Monitor HelmRelease reconciliation in namespace flux-system
-3. Set up monitoring and logging as needed`
+3. Set up monitoring and logging as needed`, fluxURLHint)
 	}
 
 	if cfg.Local {
