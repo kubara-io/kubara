@@ -160,7 +160,8 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	if opts.Credentials != nil {
 		dockerconfigBase64 = opts.Credentials.DockerconfigBase64
 	}
-	if err := configureLocalOpenBao(ctx, state.KubeconfigPath, opts.ClusterConfig, opts.WizardPassword, dockerconfigBase64); err != nil {
+	resolvedImagePullSecrets := config.ResolveImagePullSecrets(opts.DefaultImagePullSecrets, opts.ClusterConfig)
+	if err := configureLocalOpenBao(ctx, state.KubeconfigPath, opts.ClusterConfig, resolvedImagePullSecrets, opts.WizardPassword, dockerconfigBase64); err != nil {
 		return err
 	}
 	log.Info().
@@ -461,6 +462,7 @@ func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error
 		return fmt.Errorf("save config with local profile: %w", err)
 	}
 	opts.ClusterConfig = clusterConfig
+	opts.DefaultImagePullSecrets = configStore.GetConfig().DefaultImagePullSecrets
 
 	log.Info().Msg("Regenerating local Helm artifacts")
 	generateOptions := &generatecmd.Options{
@@ -479,7 +481,15 @@ func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error
 	return nil
 }
 
-func configureLocalOpenBao(ctx context.Context, kubeconfigPath string, cluster *config.Cluster, grafanaAdminPassword, dockerconfigBase64 string) error {
+func resolveLocalOpenBaoDockerConfig(resolved config.ResolvedImagePullSecrets, dockerconfigBase64 string) (string, bool, error) {
+	dockerconfig, shouldSeed, err := decodeBootstrapDockerConfig(resolved, dockerconfigBase64)
+	if err != nil {
+		return "", false, fmt.Errorf("decode DOCKERCONFIG_BASE64 for local OpenBao: %w", err)
+	}
+	return dockerconfig, shouldSeed, nil
+}
+
+func configureLocalOpenBao(ctx context.Context, kubeconfigPath string, cluster *config.Cluster, resolvedImagePullSecrets config.ResolvedImagePullSecrets, grafanaAdminPassword, dockerconfigBase64 string) error {
 	if err := ensureOpenBaoSecretEngine(ctx, kubeconfigPath); err != nil {
 		return err
 	}
@@ -539,11 +549,11 @@ path "kv/metadata/*" {
 		return err
 	}
 
-	if isConfigured(dockerconfigBase64) {
-		dockerconfig, err := utils.DecodeB64(dockerconfigBase64)
-		if err != nil {
-			return fmt.Errorf("decode DOCKERCONFIG_BASE64 for local OpenBao: %w", err)
-		}
+	dockerconfig, shouldSeedDockerConfig, err := resolveLocalOpenBaoDockerConfig(resolvedImagePullSecrets, dockerconfigBase64)
+	if err != nil {
+		return err
+	}
+	if shouldSeedDockerConfig {
 		if err := writeOpenBaoKVSecret(ctx, kubeconfigPath, secretPathPrefix+"/cluster_secrets/docker_config", map[string]string{
 			"pull-secret": dockerconfig,
 		}); err != nil {

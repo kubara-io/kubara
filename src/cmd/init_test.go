@@ -79,6 +79,12 @@ func TestInitLocalModeScaffoldsLocalCluster(t *testing.T) {
 
 	data, err := os.ReadFile(configPath)
 	require.NoError(t, err)
+	assert.Contains(t, string(data), "defaultImagePullSecrets:")
+	assert.Contains(t, string(data), "enabled: true")
+	assert.Contains(t, string(data), "name: image-pull-secret")
+	assert.Contains(t, string(data), "config:")
+	assert.Contains(t, string(data), "imagePullSecrets:")
+	assert.Contains(t, string(data), "mode: inherit")
 	var generated struct {
 		Spec config.Config `json:"spec"`
 	}
@@ -86,6 +92,13 @@ func TestInitLocalModeScaffoldsLocalCluster(t *testing.T) {
 	assert.Equal(t, "test-cluster", generated.Spec.Hub.Name)
 	assert.Equal(t, "local", generated.Spec.Hub.Stage)
 	assert.Equal(t, "test-cluster-local.traefik.me", generated.Spec.Hub.DNSName)
+	assert.Equal(t, &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{{Name: config.DefaultImagePullSecretName}},
+	}, generated.Spec.DefaultImagePullSecrets)
+	assert.Equal(t, &config.ClusterConfig{
+		ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeInherit},
+	}, generated.Spec.Hub.Config)
 	assert.Nil(t, generated.Spec.Hub.Terraform)
 	assert.Empty(t, generated.Spec.Spokes)
 
@@ -129,6 +142,12 @@ func TestInitPersistsBootstrapCatalogOverride(t *testing.T) {
 
 	data, err := os.ReadFile(configPath)
 	require.NoError(t, err)
+	assert.Contains(t, string(data), "defaultImagePullSecrets:")
+	assert.Contains(t, string(data), "enabled: true")
+	assert.Contains(t, string(data), "name: image-pull-secret")
+	assert.Contains(t, string(data), "config:")
+	assert.Contains(t, string(data), "imagePullSecrets:")
+	assert.Contains(t, string(data), "mode: inherit")
 	var generated struct {
 		Spec config.Config `json:"spec"`
 	}
@@ -139,6 +158,13 @@ func TestInitPersistsBootstrapCatalogOverride(t *testing.T) {
 	assert.Equal(t, config.GitOpsEngineArgoCD, generated.Spec.GitOps.Engine)
 	assert.Equal(t, config.ArgoCDSelfManagedEnabled, generated.Spec.GitOps.SelfManaged)
 	assert.Equal(t, []string{generalPath}, generated.Spec.Hub.Catalogs)
+	assert.Equal(t, &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{{Name: config.DefaultImagePullSecretName}},
+	}, generated.Spec.DefaultImagePullSecrets)
+	assert.Equal(t, &config.ClusterConfig{
+		ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeInherit},
+	}, generated.Spec.Hub.Config)
 	assert.Empty(t, generated.Spec.Spokes)
 }
 

@@ -128,12 +128,33 @@ func (c *Credentials) ValidateForGitOps(gitops *config.GitOps) error {
 		}
 	}
 
-	if c.DockerconfigBase64 != "" {
-		if _, err := utils.DecodeB64(c.DockerconfigBase64); err != nil {
-			return fmt.Errorf("invalid DOCKERCONFIG_BASE64: %w", err)
-		}
-	}
+	return nil
+}
 
+// decodeBootstrapDockerConfig gates and decodes DOCKERCONFIG_BASE64 for hub bootstrap.
+// Only a single resolved image pull secret can be seeded from DOCKERCONFIG_BASE64;
+// for 0 or >1 resolved secrets, or when DOCKERCONFIG_BASE64 is unset, it returns ("", false, nil).
+func decodeBootstrapDockerConfig(resolved config.ResolvedImagePullSecrets, dockerconfigBase64 string) (string, bool, error) {
+	if len(resolved.Secrets) != 1 || !isConfigured(dockerconfigBase64) {
+		return "", false, nil
+	}
+	decoded, err := utils.DecodeB64(dockerconfigBase64)
+	if err != nil {
+		return "", false, err
+	}
+	return decoded, true, nil
+}
+
+// ValidateImagePullSecrets validates DOCKERCONFIG_BASE64 only when exactly one image pull secret
+// is resolved for hub bootstrap. When 0 or >1 secrets are resolved, DOCKERCONFIG_BASE64 is ignored
+// and base64 validation is skipped.
+func (c *Credentials) ValidateImagePullSecrets(resolved config.ResolvedImagePullSecrets) error {
+	if c == nil {
+		return nil
+	}
+	if _, _, err := decodeBootstrapDockerConfig(resolved, c.DockerconfigBase64); err != nil {
+		return fmt.Errorf("invalid DOCKERCONFIG_BASE64: %w", err)
+	}
 	return nil
 }
 

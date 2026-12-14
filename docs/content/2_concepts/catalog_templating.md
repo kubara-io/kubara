@@ -43,6 +43,7 @@ That means templates can read fields such as:
 - `.cluster.type` *(derived at runtime from `hub` vs `spokes`; not set in `config.yaml`)*
 - `.cluster.dnsName`
 - `.cluster.networking.ingress.className`
+- `.cluster.config.imagePullSecrets` *(resolved list of `{ name: ... }` objects; always a non-nil array, `[]` when disabled)*
 - `.cluster.terraform.provider`
 
 It also includes the current cluster's resolved services under:
@@ -107,6 +108,37 @@ kubara migrates `v1alpha5` configs to `v1alpha6`, moving the legacy `ingressClas
 In `v1alpha6`, the top-level `ingressClassName` is rejected, even if `networking` is absent. Configs containing both the legacy field and a structured `networking` block are rejected to avoid overwriting explicit routing settings.
 For existing catalogs, `.cluster.ingressClassName` is populated from the Ingress block in memory only.
 Templates supporting older CLI versions can fall back to this field.
+
+#### Image pull secrets
+
+`.cluster.config.imagePullSecrets` (and each `.spokes[i].config.imagePullSecrets` on hub clusters) exposes **only the resolved list** of Kubernetes-style `{ name: "..." }` objects. It is always a non-nil array (`[]` when pull secrets are disabled). Currently at most 1 secret can be configured per `secrets` list (`minItems: 1`, `maxItems: 1`).
+
+In `config.yaml`, image pull secrets are configured via `spec.defaultImagePullSecrets` and per-cluster `config.imagePullSecrets` (`mode: inherit | disabled | override`):
+
+```yaml
+spec:
+  defaultImagePullSecrets:
+    enabled: true
+    secrets:
+      - name: corp-registry
+  hub:
+    config:
+      imagePullSecrets:
+        mode: inherit
+  spokes:
+    - name: spoke-public
+      config:
+        imagePullSecrets:
+          mode: disabled
+    - name: spoke-private
+      config:
+        imagePullSecrets:
+          mode: override
+          secrets:
+            - name: spoke-registry
+```
+
+kubara resolves the effective secret list before rendering templates (and `ClusterSecretStore` manifests). Templates never inspect `mode` or `defaultImagePullSecrets` and do not need fallback logic.
 
 ### `.gitops`
 

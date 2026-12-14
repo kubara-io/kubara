@@ -1193,6 +1193,10 @@ clusters:
 	assert.Equal(t, "test-hub", cfg.Hub.Name)
 	assert.Equal(t, Hub, cfg.Hub.Type)
 	assert.Empty(t, cfg.Spokes)
+	assert.Equal(t, &DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []ImagePullSecretReference{{Name: DefaultImagePullSecretName}},
+	}, cfg.DefaultImagePullSecrets)
 
 	// When persisted, it is written as PlatformSetup with top-level gitops and hub, without clusters, type, or cluster.argocd
 	saved, err := os.ReadFile(path)
@@ -1207,6 +1211,12 @@ clusters:
 	spec := rawDoc["spec"].(map[string]any)
 	assert.Contains(t, spec, "gitops")
 	assert.Contains(t, spec, "hub")
+	assert.Equal(t, map[string]any{
+		"enabled": true,
+		"secrets": []any{
+			map[string]any{"name": DefaultImagePullSecretName},
+		},
+	}, spec["defaultImagePullSecrets"])
 	assert.NotContains(t, spec, "clusters")
 	hubMap := spec["hub"].(map[string]any)
 	assert.NotContains(t, hubMap, "type")
@@ -1417,7 +1427,12 @@ func TestConfigStore_DynamicJSONSchemaForHubAndSpokes(t *testing.T) {
 	require.NoError(t, err)
 
 	specProps := schema["properties"].(map[string]any)["spec"].(map[string]any)["properties"].(map[string]any)
+	assert.Contains(t, specProps, "defaultImagePullSecrets")
 	hubProps := specProps["hub"].(map[string]any)["properties"].(map[string]any)
+	assert.Contains(t, hubProps, "config")
+	assert.NotContains(t, hubProps, "imagePullSecrets")
+	hubConfigProps := hubProps["config"].(map[string]any)["properties"].(map[string]any)
+	assert.Contains(t, hubConfigProps, "imagePullSecrets")
 	hubServices := hubProps["services"].(map[string]any)["properties"].(map[string]any)
 	assert.Contains(t, hubServices, "cert-manager")
 	assert.NotContains(t, hubServices, "loki")
@@ -1426,6 +1441,10 @@ func TestConfigStore_DynamicJSONSchemaForHubAndSpokes(t *testing.T) {
 	branches := spokesItems["oneOf"].([]any)
 	require.Len(t, branches, 1)
 	spokeProps := branches[0].(map[string]any)["properties"].(map[string]any)
+	assert.Contains(t, spokeProps, "config")
+	assert.NotContains(t, spokeProps, "imagePullSecrets")
+	spokeConfigProps := spokeProps["config"].(map[string]any)["properties"].(map[string]any)
+	assert.Contains(t, spokeConfigProps, "imagePullSecrets")
 	assert.Equal(t, "spoke-logging", spokeProps["name"].(map[string]any)["const"])
 	spokeServices := spokeProps["services"].(map[string]any)["properties"].(map[string]any)
 	assert.Contains(t, spokeServices, "loki")

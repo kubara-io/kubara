@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kubara-io/kubara/internal/catalog"
+	"github.com/kubara-io/kubara/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	v1 "k8s.io/api/core/v1"
@@ -185,4 +186,89 @@ func TestPrepareSpokeCluster_FailsWhenBootstrapCRDsMissingFromCatalog(t *testing
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `bootstrap service "bootstrap-crds" is missing from catalog`)
+}
+
+func TestResolveLocalOpenBaoDockerConfig(t *testing.T) {
+	validB64 := "eyJhdXRocyI6e319" // {"auths":{}}
+	invalidB64 := "not-valid-base64!@#$"
+
+	tests := []struct {
+		name            string
+		resolved        config.ResolvedImagePullSecrets
+		dockerconfigB64 string
+		wantDecoded     string
+		wantSeed        bool
+		wantErr         string
+	}{
+		{
+			name: "0 resolved secrets skips OpenBao seeding even with invalid DOCKERCONFIG_BASE64",
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{},
+				Source:  config.ImagePullSecretsSourceInheritedDisabled,
+			},
+			dockerconfigB64: invalidB64,
+			wantSeed:        false,
+		},
+		{
+			name: "1 resolved secret with valid DOCKERCONFIG_BASE64 seeds OpenBao",
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+				Source:  config.ImagePullSecretsSourceInherited,
+			},
+			dockerconfigB64: validB64,
+			wantDecoded:     `{"auths":{}}`,
+			wantSeed:        true,
+		},
+		{
+			name: "1 resolved secret with unset DOCKERCONFIG_BASE64 skips OpenBao seeding",
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+				Source:  config.ImagePullSecretsSourceInherited,
+			},
+			dockerconfigB64: "",
+			wantSeed:        false,
+		},
+		{
+			name: "1 resolved secret with invalid DOCKERCONFIG_BASE64 returns decode error",
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+				Source:  config.ImagePullSecretsSourceInherited,
+			},
+			dockerconfigB64: invalidB64,
+			wantErr:         "decode DOCKERCONFIG_BASE64 for local OpenBao",
+		},
+		{
+			name: "multiple resolved secrets skips OpenBao seeding even with valid DOCKERCONFIG_BASE64",
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{{Name: "reg-a"}, {Name: "reg-b"}},
+				Source:  config.ImagePullSecretsSourceClusterOverride,
+			},
+			dockerconfigB64: validB64,
+			wantSeed:        false,
+		},
+		{
+			name: "multiple resolved secrets skips OpenBao seeding even with invalid DOCKERCONFIG_BASE64",
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{{Name: "reg-a"}, {Name: "reg-b"}},
+				Source:  config.ImagePullSecretsSourceClusterOverride,
+			},
+			dockerconfigB64: invalidB64,
+			wantSeed:        false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			decoded, shouldSeed, err := resolveLocalOpenBaoDockerConfig(tt.resolved, tt.dockerconfigB64)
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+				assert.False(t, shouldSeed)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantSeed, shouldSeed)
+			assert.Equal(t, tt.wantDecoded, decoded)
+		})
+	}
 }

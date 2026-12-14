@@ -142,7 +142,7 @@ func TestCredentials_ValidateForGitOps(t *testing.T) {
 			wantErr: "must either both be set",
 		},
 		{
-			name: "invalid dockerconfig base64",
+			name: "invalid dockerconfig base64 is ignored by ValidateForGitOps",
 			gitops: &config.GitOps{
 				Repo: config.RepoProto{
 					Git: &config.RepoType{
@@ -155,13 +155,87 @@ func TestCredentials_ValidateForGitOps(t *testing.T) {
 			creds: &Credentials{
 				DockerconfigBase64: "not-valid-base64!@#$",
 			},
-			wantErr: "invalid DOCKERCONFIG_BASE64",
+			wantErr: "",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.creds.ValidateForGitOps(tt.gitops)
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestCredentials_ValidateImagePullSecrets(t *testing.T) {
+	validB64 := "eyJhdXRocyI6e319" // {"auths":{}}
+	invalidB64 := "not-valid-base64!@#$"
+
+	tests := []struct {
+		name     string
+		creds    *Credentials
+		resolved config.ResolvedImagePullSecrets
+		wantErr  string
+	}{
+		{
+			name:  "0 resolved secrets skips validation even with invalid DOCKERCONFIG_BASE64",
+			creds: &Credentials{DockerconfigBase64: invalidB64},
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{},
+				Source:  config.ImagePullSecretsSourceInheritedDisabled,
+			},
+		},
+		{
+			name:  "0 resolved secrets with unset DOCKERCONFIG_BASE64 succeeds",
+			creds: &Credentials{},
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{},
+				Source:  config.ImagePullSecretsSourceClusterDisabled,
+			},
+		},
+		{
+			name:  "1 resolved secret with valid DOCKERCONFIG_BASE64 succeeds",
+			creds: &Credentials{DockerconfigBase64: validB64},
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+				Source:  config.ImagePullSecretsSourceInherited,
+			},
+		},
+		{
+			name:  "1 resolved secret with invalid DOCKERCONFIG_BASE64 returns error",
+			creds: &Credentials{DockerconfigBase64: invalidB64},
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+				Source:  config.ImagePullSecretsSourceInherited,
+			},
+			wantErr: "invalid DOCKERCONFIG_BASE64",
+		},
+		{
+			name:  "1 resolved secret with unset DOCKERCONFIG_BASE64 succeeds",
+			creds: &Credentials{},
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{{Name: "corp-registry"}},
+				Source:  config.ImagePullSecretsSourceClusterOverride,
+			},
+		},
+		{
+			name:  "multiple resolved secrets skips validation even with invalid DOCKERCONFIG_BASE64",
+			creds: &Credentials{DockerconfigBase64: invalidB64},
+			resolved: config.ResolvedImagePullSecrets{
+				Secrets: []config.ImagePullSecretReference{{Name: "reg-a"}, {Name: "reg-b"}},
+				Source:  config.ImagePullSecretsSourceClusterOverride,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.creds.ValidateImagePullSecrets(tt.resolved)
 			if tt.wantErr != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErr)

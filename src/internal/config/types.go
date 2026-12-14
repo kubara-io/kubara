@@ -5,6 +5,7 @@ import (
 	"iter"
 	"slices"
 
+	"github.com/kubara-io/kubara/internal/config/migrations"
 	"github.com/kubara-io/kubara/internal/service"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -67,6 +68,10 @@ type Config struct {
 	// +optional
 	BootstrapCatalog *string `json:"bootstrapCatalog,omitempty"`
 
+	// DefaultImagePullSecrets configures platform-wide default image pull secrets inherited by clusters.
+	// +optional
+	DefaultImagePullSecrets *DefaultImagePullSecrets `json:"defaultImagePullSecrets,omitempty"`
+
 	// GitOps defines the GitOps engine and repository tracking configuration.
 	GitOps *GitOps `json:"gitops"`
 
@@ -78,6 +83,65 @@ type Config struct {
 	// +listMapKey=name
 	// +optional
 	Spokes []SpokeCluster `json:"spokes,omitempty"`
+}
+
+// ImagePullSecretReference identifies a Kubernetes image pull Secret by name.
+type ImagePullSecretReference struct {
+	// Name is the Kubernetes Secret name (DNS-1123 subdomain, max 253 chars).
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`
+	Name string `json:"name"`
+}
+
+// DefaultImagePullSecrets configures platform-wide default image pull secrets.
+// +kubebuilder:validation:XValidation:rule="!(has(self.enabled) && self.enabled) || (has(self.secrets) && size(self.secrets) > 0)",message="secrets must contain at least one entry when enabled is true"
+// +kubebuilder:validation:XValidation:rule="(has(self.enabled) && self.enabled) || !has(self.secrets)",message="secrets must not be set when enabled is false"
+type DefaultImagePullSecrets struct {
+	// Enabled controls whether platform-wide default image pull secrets are active.
+	// +kubebuilder:default=false
+	// +optional
+	Enabled bool `json:"enabled"`
+
+	// Secrets is the list of default Kubernetes image pull Secret references used when enabled is true.
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=1
+	// +optional
+	Secrets []ImagePullSecretReference `json:"secrets,omitempty"`
+}
+
+// DefaultImagePullSecretName is the default Kubernetes Secret name scaffolded for
+// new and migrated platform configurations.
+const DefaultImagePullSecretName = migrations.DefaultImagePullSecretName
+
+// ImagePullSecretsMode selects how a cluster resolves its effective image pull secrets.
+type ImagePullSecretsMode string
+
+const (
+	ImagePullSecretsModeInherit  ImagePullSecretsMode = "inherit"
+	ImagePullSecretsModeDisabled ImagePullSecretsMode = "disabled"
+	ImagePullSecretsModeOverride ImagePullSecretsMode = "override"
+)
+
+// ClusterImagePullSecrets configures per-cluster image pull secret resolution.
+// +kubebuilder:validation:XValidation:rule="(!has(self.mode) || self.mode != 'override') || (has(self.secrets) && size(self.secrets) > 0)",message="secrets must contain at least one entry when mode is override"
+// +kubebuilder:validation:XValidation:rule="(has(self.mode) && self.mode == 'override') || !has(self.secrets)",message="secrets must only be set when mode is override"
+type ClusterImagePullSecrets struct {
+	// Mode selects whether the cluster inherits platform defaults, disables pull secrets, or overrides them.
+	// +kubebuilder:default=inherit
+	// +kubebuilder:validation:Enum=inherit;disabled;override
+	// +optional
+	Mode ImagePullSecretsMode `json:"mode,omitempty"`
+
+	// Secrets is the list of Kubernetes image pull Secret references used when mode is override.
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=1
+	// +optional
+	Secrets []ImagePullSecretReference `json:"secrets,omitempty"`
 }
 
 // AllClusters yields pointers to the hub cluster followed by all spoke clusters.
@@ -153,6 +217,13 @@ type GitOps struct {
 	ClusterSecrets ClusterSecrets `json:"clusterSecrets,omitempty"`
 }
 
+// ClusterConfig configures cluster-level settings.
+type ClusterConfig struct {
+	// ImagePullSecrets configures image pull secret resolution for this cluster.
+	// +optional
+	ImagePullSecrets *ClusterImagePullSecrets `json:"imagePullSecrets,omitempty"`
+}
+
 // Cluster defines the configuration for a single Kubernetes cluster.
 type Cluster struct {
 	// Name is the unique identifier for the cluster.
@@ -195,6 +266,10 @@ type Cluster struct {
 	// Terraform configures infrastructure provisioning for the cluster.
 	// +optional
 	Terraform *Terraform `json:"terraform,omitempty"`
+
+	// Config configures cluster-level settings for this cluster.
+	// +optional
+	Config *ClusterConfig `json:"config,omitempty"`
 
 	// Catalogs specifies additional catalog references available to this cluster.
 	// +optional

@@ -172,6 +172,7 @@ func (o *InitOptions) Run() error {
 		}
 		clusterName = defaultCfg.Hub.Name
 
+		cs.GetConfig().DefaultImagePullSecrets = defaultCfg.DefaultImagePullSecrets
 		cs.GetConfig().Hub = defaultCfg.Hub
 		cs.GetConfig().GitOps = defaultCfg.GitOps
 		o.applyBootstrapCatalogOverride(cs.GetConfig())
@@ -368,6 +369,7 @@ const envExampleTemplate = `# ✅ These variables are optional credentials for '
 # GITOPS_HELM_REPO_PASSWORD=""
 
 # Optional: Container Registry Config (base64-encoded dockerconfigjson)
+# Used during hub bootstrap when exactly one image pull secret is resolved for the hub cluster
 # DOCKERCONFIG_BASE64=""
 `
 

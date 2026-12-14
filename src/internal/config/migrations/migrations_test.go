@@ -376,6 +376,13 @@ func TestMigrateV1Alpha6Config(t *testing.T) {
 	assert.NotNil(t, gitops["helmRepo"])
 	assert.Equal(t, map[string]any{"provider": "auto-rotator"}, gitops["clusterSecrets"])
 
+	assert.Equal(t, map[string]any{
+		"enabled": true,
+		"secrets": []any{
+			map[string]any{"name": "image-pull-secret"},
+		},
+	}, config["defaultImagePullSecrets"])
+
 	assert.NotContains(t, config, "clusters")
 
 	hub, ok := config["hub"].(map[string]any)
@@ -391,6 +398,55 @@ func TestMigrateV1Alpha6Config(t *testing.T) {
 	assert.Equal(t, "spoke-cluster", spoke["name"])
 	assert.NotContains(t, spoke, "argocd")
 	assert.NotContains(t, spoke, "type")
+}
+
+func TestMigrateV1Alpha6Config_DefaultImagePullSecrets(t *testing.T) {
+	wantDefault := map[string]any{
+		"enabled": true,
+		"secrets": []any{
+			map[string]any{"name": DefaultImagePullSecretName},
+		},
+	}
+
+	tests := []struct {
+		name string
+		cfg  map[string]any
+		want map[string]any
+	}{
+		{
+			name: "initializes defaultImagePullSecrets on hub-without-clusters path",
+			cfg: map[string]any{
+				"version": ConfigVersionV1Alpha6,
+				"hub":     map[string]any{"name": "hub-cluster", "type": "hub"},
+			},
+			want: wantDefault,
+		},
+		{
+			name: "initializes defaultImagePullSecrets when key is explicitly nil",
+			cfg: map[string]any{
+				"version":                 ConfigVersionV1Alpha6,
+				"defaultImagePullSecrets": nil,
+				"hub":                     map[string]any{"name": "hub-cluster"},
+			},
+			want: wantDefault,
+		},
+		{
+			name: "preserves existing defaultImagePullSecrets if already configured",
+			cfg: map[string]any{
+				"version":                 ConfigVersionV1Alpha6,
+				"defaultImagePullSecrets": map[string]any{"enabled": false},
+				"hub":                     map[string]any{"name": "hub-cluster"},
+			},
+			want: map[string]any{"enabled": false},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, migrateV1Alpha6Config(tt.cfg))
+			assert.Equal(t, tt.want, tt.cfg["defaultImagePullSecrets"])
+		})
+	}
 }
 
 func TestMigrateV1Alpha6ConfigErrors(t *testing.T) {

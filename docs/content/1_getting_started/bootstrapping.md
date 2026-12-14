@@ -165,6 +165,10 @@ kind: PlatformSetup
 metadata:
   name: example
 spec:
+  defaultImagePullSecrets:
+    enabled: true
+    secrets:
+      - name: image-pull-secret
   gitops:
     clusterSecrets:
       provider: auto-rotator
@@ -182,6 +186,9 @@ spec:
   hub:
     catalogs:
       - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
+    config:
+      imagePullSecrets:
+        mode: inherit
     dnsName: <subdomain.my-domain.com>
     name: <cluster-name>
     networking:
@@ -213,6 +220,9 @@ spec:
     - name: <spoke-cluster-name>
       stage: <stage>
       dnsName: <spoke.my-domain.com>
+      config:
+        imagePullSecrets:
+          mode: inherit
       # Optional per-spoke GitOps overrides:
       gitopsOverrides:
         targetRevision: staging
@@ -231,6 +241,13 @@ supported version as described in [STACKIT SKE configuration](../3_infrastructur
 `terraform.projectId` is provider-specific. For `t-cloud-public`, use the T Cloud Public tenant/project name that the Terraform provider expects as `tenant_name`, not a UUID.
 
 `spec.bootstrapCatalog` is optional and defaults to kubara's versioned bootstrap catalog. It provides the fixed `argo-cd`, `bootstrap-crds`, and `cluster-credential-rotator` services, which do not appear under the configurable `services` map. Each cluster's ordered `catalogs` list provides its configurable platform services and templates.
+
+Image pull secrets are configured explicitly via `spec.defaultImagePullSecrets` (`enabled` + `secrets`) and per-cluster `config.imagePullSecrets` (`mode: inherit | disabled | override`). New configs (`kubara init`) and migrated configs are initialized with `defaultImagePullSecrets: { enabled: true, secrets: [{ name: image-pull-secret }] }`. Both fields remain optional; when omitted, platform defaults behave as `enabled: false` and clusters behave as `mode: inherit`. When `secrets` is specified, it accepts exactly 1 entry (`minItems: 1`, `maxItems: 1`). During hub bootstrap:
+
+* **0 resolved secrets (disabled)**: No pull secret is created (and no local OpenBao entry is seeded). If `DOCKERCONFIG_BASE64` is set, `kubara bootstrap` logs a warning and ignores it without base64 validation.
+* **1 resolved secret**: If `DOCKERCONFIG_BASE64` is set, `kubara bootstrap` validates it and creates the secret with that exact name in the `argocd` namespace (and seeds local OpenBao in `--local` mode). If unset, it logs a warning and skips secret creation (assuming external or External Secrets Operator management).
+
+Spoke clusters always manage pull secrets via GitOps / External Secrets Operator.
 
 `networking.type` defaults to `ingress`, and `networking.ingress.className` defaults to `traefik`. Set it explicitly when using a different ingress controller.
 Each service also accepts an optional `networking.annotations` map under `services.<service>.networking.annotations` that is merged with kubara's defaults, allowing you to add controller-specific annotations without overwriting the full set.
