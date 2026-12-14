@@ -260,7 +260,7 @@ while read -r render_file; do
   # so strict validation doesn't choke on nulls.
   yq eval -i 'select(.kind == "CustomResourceDefinition") |= del(.status)' "$render_file"
 
-  # Pin yannh/kubernetes-json-schema to master HEAD (2026-12-11) instead of a moving branch
+  # Pin yannh/kubernetes-json-schema to a commit SHA (updated by Renovate)
   if ! kubeconform \
       -output pretty \
       -strict \
