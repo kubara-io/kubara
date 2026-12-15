@@ -23,6 +23,17 @@
       "matchStrings": [
         "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\s+(?:const\\s+)?\\w+\\s*=\\s*[\"'](?<currentValue>[^\"']+)[\"']"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "Update pinned yannh/kubernetes-json-schema commit SHA",
+      "managerFilePatterns": ["/^\\.scripts\\/helm-checks\\.sh$/"],
+      "matchStrings": [
+        "https://raw\\.githubusercontent\\.com/yannh/kubernetes-json-schema/(?<currentDigest>[0-9a-f]{40})/"
+      ],
+      "depNameTemplate": "https://github.com/yannh/kubernetes-json-schema",
+      "currentValueTemplate": "master",
+      "datasourceTemplate": "git-refs"
     }
   ],
   "packageRules": [
