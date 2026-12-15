@@ -222,3 +222,33 @@ func TestBuildTemplateContext_IncludesSpokesAndGitOpsOverrides(t *testing.T) {
 	assert.Equal(t, "stage-branch", spokeOverrides["targetRevision"])
 	assert.Equal(t, "clusters/spoke-staging", spokeOverrides["path"])
 }
+
+func TestBuildEnabledServiceTemplatePathPredicate_GatewayAPICRDs(t *testing.T) {
+	cat := catalog.Catalog{
+		Services: map[string]catalog.ServiceDefinition{
+			catalog.BootstrapServiceGatewayAPICRDs: {
+				Spec: catalog.ServiceSpec{
+					ChartPath:    "gateway-api-crds",
+					ClusterTypes: []string{"hub", "spoke"},
+				},
+			},
+		},
+	}
+
+	gatewayCluster := config.Cluster{
+		Networking: config.ClusterNetworking{
+			Type: config.NetworkingGateway,
+		},
+	}
+	ingressCluster := config.Cluster{
+		Networking: config.ClusterNetworking{
+			Type: config.NetworkingIngress,
+		},
+	}
+
+	gatewayPredicate := buildServiceTemplateFilter(gatewayCluster, cat)
+	ingressPredicate := buildServiceTemplateFilter(ingressCluster, cat)
+
+	assert.True(t, gatewayPredicate(filepath.Join(render.DefaultPlatformComponentsPath, render.Helm.String(), "gateway-api-crds", "Chart.yaml.tplt")))
+	assert.False(t, ingressPredicate(filepath.Join(render.DefaultPlatformComponentsPath, render.Helm.String(), "gateway-api-crds", "Chart.yaml.tplt")))
+}
