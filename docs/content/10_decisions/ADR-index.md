@@ -14,6 +14,7 @@ This page provides an overview of all Architecture Decision Records (ADRs) in **
 | [ADR-0004](ADR-0004-integrate-libkubara-and-crd-configuration.md)          | Integrate libkubara and Declarative CRD-Based Platform Configuration | accepted |
 | [ADR-0005](ADR-0005-improve-env-var-handling.md)                           | Improve Environment Variable Handling                                | accepted |
 | [ADR-0006](ADR-0006-generic-gitops-engine.md)                              | Generic GitOps Engine Integration                                    | accepted |
+| [ADR-0007](ADR-0007-automated-spoke-onboarding-and-credential-rotation.md) | Automated Spoke Onboarding and Credential Rotation                   | accepted |
 
 !!! info
     Add new ADRs to this table once created (or generate this page automatically via CI.)
