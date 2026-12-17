@@ -33,14 +33,15 @@ type Options struct {
 }
 
 type buildContext struct {
-	Catalog         catalog.Catalog
-	Spokes          []config.SpokeCluster
-	GitOps          *config.GitOps
-	GitOpsOverrides *config.GitOpsOverrides
+	Catalog                 catalog.Catalog
+	Spokes                  []config.SpokeCluster
+	GitOps                  *config.GitOps
+	GitOpsOverrides         *config.GitOpsOverrides
+	DefaultImagePullSecrets *config.DefaultImagePullSecrets
 }
 
 // getSpokeClusters returns a list of all spoke clusters formatted for template rendering.
-func getSpokeClusters(spokes []config.SpokeCluster) ([]map[string]any, error) {
+func getSpokeClusters(spokes []config.SpokeCluster, defaultImagePullSecrets *config.DefaultImagePullSecrets) ([]map[string]any, error) {
 	spokeMaps := make([]map[string]any, 0, len(spokes))
 	for _, spoke := range spokes {
 		if spoke.Type == "" {
@@ -51,6 +52,7 @@ func getSpokeClusters(spokes []config.SpokeCluster) ([]map[string]any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("convert spoke %q to map: %w", spoke.Name, err)
 		}
+		config.ResolveImagePullSecrets(defaultImagePullSecrets, &spoke.Cluster).ApplyToClusterMap(spokeMap)
 		spokeMaps = append(spokeMaps, spokeMap)
 	}
 	return spokeMaps, nil
@@ -63,6 +65,7 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 	if err != nil {
 		return nil, fmt.Errorf("convert cluster config to map: %w", err)
 	}
+	config.ResolveImagePullSecrets(bctx.DefaultImagePullSecrets, &cluster).ApplyToClusterMap(clusterMap)
 	if bctx.GitOpsOverrides != nil {
 		overridesMap, err := toJSONMap(bctx.GitOpsOverrides)
 		if err != nil {
@@ -116,7 +119,7 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 		}
 	}
 	if cluster.Type == config.Hub {
-		spokes, err := getSpokeClusters(bctx.Spokes)
+		spokes, err := getSpokeClusters(bctx.Spokes, bctx.DefaultImagePullSecrets)
 		if err != nil {
 			return nil, err
 		}
@@ -338,10 +341,11 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 		}
 
 		tmplContext, err := buildTemplateContext(cluster, buildContext{
-			Catalog:         cat,
-			Spokes:          cnf.Spokes,
-			GitOps:          cnf.GitOps,
-			GitOpsOverrides: target.gitopsOverrides,
+			Catalog:                 cat,
+			Spokes:                  cnf.Spokes,
+			GitOps:                  cnf.GitOps,
+			GitOpsOverrides:         target.gitopsOverrides,
+			DefaultImagePullSecrets: cnf.DefaultImagePullSecrets(),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("build template context for cluster %q: %w", cluster.Name, err)

@@ -28,27 +28,28 @@ const (
 
 // Options for bootstrap operations
 type Options struct {
-	Kubeconfig             string
-	PlatformComponents     string
-	PlatformConfigs        string
-	Local                  bool
-	WithESCSSPath          string
-	Credentials            *Credentials
-	Catalog                catalog.Catalog
-	ClusterConfig          *config.Cluster
-	GitOps                 *config.GitOps
-	DryRun                 bool
-	Timeout                time.Duration
-	ClusterName            string
-	WorkDir                string
-	ConfigFilePath         string
-	Catalogs               []string
-	CatalogOverwrite       bool
-	LocalState             *LocalState
-	BootstrapCatalog       string
-	WizardPassword         string
-	InitialKubeconfig      string
-	ClusterSecretsProvider config.ClusterSecretsProvider
+	Kubeconfig              string
+	PlatformComponents      string
+	PlatformConfigs         string
+	Local                   bool
+	WithESCSSPath           string
+	Credentials             *Credentials
+	Catalog                 catalog.Catalog
+	ClusterConfig           *config.Cluster
+	DefaultImagePullSecrets *config.DefaultImagePullSecrets
+	GitOps                  *config.GitOps
+	DryRun                  bool
+	Timeout                 time.Duration
+	ClusterName             string
+	WorkDir                 string
+	ConfigFilePath          string
+	Catalogs                []string
+	CatalogOverwrite        bool
+	LocalState              *LocalState
+	BootstrapCatalog        string
+	WizardPassword          string
+	InitialKubeconfig       string
+	ClusterSecretsProvider  config.ClusterSecretsProvider
 }
 
 type BootstrapChart struct {

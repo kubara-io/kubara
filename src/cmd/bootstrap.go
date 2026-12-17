@@ -170,17 +170,18 @@ func (flags *BootstrapFlags) ToOptions(cmd *cli.Command) (*bootstrap.Options, er
 	}
 
 	opts := &bootstrap.Options{
-		Kubeconfig:             kubeconf,
-		Catalog:                loadedCatalog,
-		ClusterConfig:          clusterConfig,
-		GitOps:                 gitopsCfg,
-		ClusterName:            clusterName,
-		WorkDir:                cwd,
-		ConfigFilePath:         configFilePath,
-		Catalogs:               catalogOptions.Catalogs,
-		CatalogOverwrite:       catalogOptions.Overwrite,
-		BootstrapCatalog:       bootstrapCatalog,
-		ClusterSecretsProvider: clusterSecretsProvider,
+		Kubeconfig:              kubeconf,
+		Catalog:                 loadedCatalog,
+		ClusterConfig:           clusterConfig,
+		DefaultImagePullSecrets: cs.GetConfig().DefaultImagePullSecrets(),
+		GitOps:                  gitopsCfg,
+		ClusterName:             clusterName,
+		WorkDir:                 cwd,
+		ConfigFilePath:          configFilePath,
+		Catalogs:                catalogOptions.Catalogs,
+		CatalogOverwrite:        catalogOptions.Overwrite,
+		BootstrapCatalog:        bootstrapCatalog,
+		ClusterSecretsProvider:  clusterSecretsProvider,
 	}
 
 	if clusterConfig.Type == config.Spoke {
@@ -249,6 +250,10 @@ func (flags *BootstrapFlags) bootstrapHub(
 
 	if err := creds.ValidateForGitOps(opts.GitOps); err != nil {
 		return nil, fmt.Errorf("validate credentials for cluster %q: %w", opts.ClusterConfig.Name, err)
+	}
+	resolvedImagePullSecrets := config.ResolveImagePullSecrets(opts.DefaultImagePullSecrets, opts.ClusterConfig)
+	if err := creds.ValidateImagePullSecrets(resolvedImagePullSecrets); err != nil {
+		return nil, fmt.Errorf("validate image pull secret credentials for cluster %q: %w", opts.ClusterConfig.Name, err)
 	}
 
 	componentsAbsPath := flags.PlatformComponentsPath

@@ -222,3 +222,210 @@ func TestBuildTemplateContext_IncludesSpokesAndGitOpsOverrides(t *testing.T) {
 	assert.Equal(t, "stage-branch", spokeOverrides["targetRevision"])
 	assert.Equal(t, "clusters/spoke-staging", spokeOverrides["path"])
 }
+
+func TestBuildTemplateContext_ResolvesClusterImagePullSecrets(t *testing.T) {
+	defaultEnabled := &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{
+			{Name: "corp-registry"},
+		},
+	}
+	defaultDisabled := &config.DefaultImagePullSecrets{
+		Enabled: false,
+	}
+
+	gitops := &config.GitOps{
+		Engine:      config.GitOpsEngineArgoCD,
+		SelfManaged: config.GitOpsSelfManagedEnabled,
+		Repo: config.RepoProto{
+			Git: &config.RepoType{
+				Configs: config.Repository{URL: "https://git.example.com/configs.git"},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		cluster  config.Cluster
+		defaults *config.DefaultImagePullSecrets
+		want     []any
+	}{
+		{
+			name:     "omitted cluster and omitted defaults resolves to non-nil empty array",
+			cluster:  config.Cluster{Name: "hub", Type: config.Hub},
+			defaults: nil,
+			want:     []any{},
+		},
+		{
+			name: "inherit with disabled defaults resolves to non-nil empty array",
+			cluster: config.Cluster{
+				Name: "hub",
+				Type: config.Hub,
+				Config: &config.ClusterConfig{
+					ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeInherit},
+				},
+			},
+			defaults: defaultDisabled,
+			want:     []any{},
+		},
+		{
+			name: "inherit with enabled defaults resolves to default secrets",
+			cluster: config.Cluster{
+				Name: "hub",
+				Type: config.Hub,
+				Config: &config.ClusterConfig{
+					ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeInherit},
+				},
+			},
+			defaults: defaultEnabled,
+			want:     []any{map[string]any{"name": "corp-registry"}},
+		},
+		{
+			name: "disable with enabled defaults resolves to non-nil empty array",
+			cluster: config.Cluster{
+				Name: "spoke-public",
+				Type: config.Spoke,
+				Config: &config.ClusterConfig{
+					ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeDisabled},
+				},
+			},
+			defaults: defaultEnabled,
+			want:     []any{},
+		},
+		{
+			name: "override with multiple secrets resolves to cluster secrets",
+			cluster: config.Cluster{
+				Name: "spoke-private",
+				Type: config.Spoke,
+				Config: &config.ClusterConfig{
+					ImagePullSecrets: &config.ClusterImagePullSecrets{
+						Mode: config.ImagePullSecretsModeOverride,
+						Secrets: []config.ImagePullSecretReference{
+							{Name: "spoke-a"},
+							{Name: "spoke-b"},
+						},
+					},
+				},
+			},
+			defaults: defaultEnabled,
+			want: []any{
+				map[string]any{"name": "spoke-a"},
+				map[string]any{"name": "spoke-b"},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bctx := buildContext{
+				DefaultImagePullSecrets: tt.defaults,
+			}
+			if tt.cluster.Type == config.Hub {
+				bctx.GitOps = gitops
+			}
+
+			tmplCtx, err := buildTemplateContext(tt.cluster, bctx)
+			require.NoError(t, err)
+			assert.NotContains(t, tmplCtx, "defaultImagePullSecrets")
+			assert.NotContains(t, tmplCtx, "config")
+
+			clusterMap, ok := tmplCtx["cluster"].(map[string]any)
+			require.True(t, ok)
+			assert.NotContains(t, clusterMap, "imagePullSecrets")
+
+			cfgMap, ok := clusterMap["config"].(map[string]any)
+			require.True(t, ok, "cluster.config must always be present")
+			rawSecrets, exists := cfgMap["imagePullSecrets"]
+			require.True(t, exists, "cluster.config.imagePullSecrets must always be present")
+			secrets, ok := rawSecrets.([]any)
+			require.True(t, ok, "cluster.config.imagePullSecrets must be a resolved array, not raw config object")
+			assert.NotNil(t, secrets, "cluster.config.imagePullSecrets must be non-nil")
+			assert.Equal(t, tt.want, secrets)
+		})
+	}
+}
+
+func TestBuildTemplateContext_ResolvesSpokesImagePullSecrets(t *testing.T) {
+	defaults := &config.DefaultImagePullSecrets{
+		Enabled: true,
+		Secrets: []config.ImagePullSecretReference{
+			{Name: "corp-registry"},
+		},
+	}
+
+	spokes := []config.SpokeCluster{
+		{
+			Cluster: config.Cluster{
+				Name:    "spoke-inherit",
+				Type:    config.Spoke,
+				DNSName: "inherit.example.com",
+			},
+		},
+		{
+			Cluster: config.Cluster{
+				Name:    "spoke-disable",
+				Type:    config.Spoke,
+				DNSName: "disable.example.com",
+				Config: &config.ClusterConfig{
+					ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeDisabled},
+				},
+			},
+		},
+		{
+			Cluster: config.Cluster{
+				Name:    "spoke-override",
+				Type:    config.Spoke,
+				DNSName: "override.example.com",
+				Config: &config.ClusterConfig{
+					ImagePullSecrets: &config.ClusterImagePullSecrets{
+						Mode: config.ImagePullSecretsModeOverride,
+						Secrets: []config.ImagePullSecretReference{
+							{Name: "spoke-registry"},
+							{Name: "mirror-registry"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	hubCtx, err := buildTemplateContext(config.Cluster{
+		Name: "hub",
+		Type: config.Hub,
+	}, buildContext{
+		Spokes:                  spokes,
+		DefaultImagePullSecrets: defaults,
+		GitOps: &config.GitOps{
+			Engine:      config.GitOpsEngineArgoCD,
+			SelfManaged: config.GitOpsSelfManagedEnabled,
+			Repo: config.RepoProto{
+				Git: &config.RepoType{
+					Configs: config.Repository{URL: "https://git.example.com/configs.git"},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	renderedSpokes, ok := hubCtx["spokes"].([]any)
+	require.True(t, ok)
+	require.Len(t, renderedSpokes, 3)
+
+	wantBySpoke := [][]any{
+		{map[string]any{"name": "corp-registry"}},
+		{},
+		{map[string]any{"name": "spoke-registry"}, map[string]any{"name": "mirror-registry"}},
+	}
+
+	for i, want := range wantBySpoke {
+		spokeMap, ok := renderedSpokes[i].(map[string]any)
+		require.True(t, ok)
+		assert.NotContains(t, spokeMap, "imagePullSecrets")
+		cfgMap, ok := spokeMap["config"].(map[string]any)
+		require.True(t, ok, "spokes[%d].config must always be present", i)
+		secrets, ok := cfgMap["imagePullSecrets"].([]any)
+		require.True(t, ok, "spokes[%d].config.imagePullSecrets must be a resolved array", i)
+		assert.NotNil(t, secrets, "spokes[%d].config.imagePullSecrets must be non-nil", i)
+		assert.Equal(t, want, secrets)
+	}
+}

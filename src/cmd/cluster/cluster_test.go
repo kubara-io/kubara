@@ -75,5 +75,8 @@ func TestAddNewSpokesCluster(t *testing.T) {
 	assert.Contains(t, string(saved), "hub:")
 	assert.Contains(t, string(saved), "spokes:")
 	assert.Contains(t, string(saved), spokeName)
+	assert.Contains(t, string(saved), "config:")
+	assert.Contains(t, string(saved), "imagePullSecrets:")
+	assert.Contains(t, string(saved), "mode: inherit")
 	assert.NotContains(t, string(saved), "clusters:")
 }

@@ -45,6 +45,50 @@ spec:
                 description: BootstrapCatalog is the global bootstrap catalog reference.
                 minLength: 1
                 type: string
+              config:
+                description: Config configures platform-wide settings.
+                properties:
+                  defaultImagePullSecrets:
+                    description: DefaultImagePullSecrets configures platform-wide
+                      default image pull secrets inherited by clusters.
+                    properties:
+                      enabled:
+                        default: false
+                        description: Enabled controls whether platform-wide default
+                          image pull secrets are active.
+                        type: boolean
+                      secrets:
+                        description: Secrets is the list of default Kubernetes image
+                          pull Secret references used when enabled is true.
+                        items:
+                          description: ImagePullSecretReference identifies a Kubernetes
+                            image pull Secret by name.
+                          properties:
+                            name:
+                              description: Name is the Kubernetes Secret name (DNS-1123
+                                subdomain, max 253 chars).
+                              maxLength: 253
+                              minLength: 1
+                              pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                              type: string
+                          required:
+                          - name
+                          type: object
+                        maxItems: 1
+                        minItems: 1
+                        type: array
+                        x-kubernetes-list-map-keys:
+                        - name
+                        x-kubernetes-list-type: map
+                    type: object
+                    x-kubernetes-validations:
+                    - message: secrets must contain at least one entry when enabled
+                        is true
+                      rule: '!(has(self.enabled) && self.enabled) || (has(self.secrets)
+                        && size(self.secrets) > 0)'
+                    - message: secrets must not be set when enabled is false
+                      rule: (has(self.enabled) && self.enabled) || !has(self.secrets)
+                type: object
               gitops:
                 description: GitOps defines the GitOps engine and repository tracking
                   configuration.
@@ -219,6 +263,56 @@ spec:
                     items:
                       type: string
                     type: array
+                  config:
+                    description: Config configures cluster-level settings for this
+                      cluster.
+                    properties:
+                      imagePullSecrets:
+                        description: ImagePullSecrets configures image pull secret
+                          resolution for this cluster.
+                        properties:
+                          mode:
+                            default: inherit
+                            description: Mode selects whether the cluster inherits
+                              platform defaults, disables pull secrets, or overrides
+                              them.
+                            enum:
+                            - inherit
+                            - disabled
+                            - override
+                            type: string
+                          secrets:
+                            description: Secrets is the list of Kubernetes image pull
+                              Secret references used when mode is override.
+                            items:
+                              description: ImagePullSecretReference identifies a Kubernetes
+                                image pull Secret by name.
+                              properties:
+                                name:
+                                  description: Name is the Kubernetes Secret name
+                                    (DNS-1123 subdomain, max 253 chars).
+                                  maxLength: 253
+                                  minLength: 1
+                                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
+                              required:
+                              - name
+                              type: object
+                            maxItems: 1
+                            minItems: 1
+                            type: array
+                            x-kubernetes-list-map-keys:
+                            - name
+                            x-kubernetes-list-type: map
+                        type: object
+                        x-kubernetes-validations:
+                        - message: secrets must contain at least one entry when mode
+                            is override
+                          rule: (!has(self.mode) || self.mode != 'override') || (has(self.secrets)
+                            && size(self.secrets) > 0)
+                        - message: secrets must only be set when mode is override
+                          rule: (has(self.mode) && self.mode == 'override') || !has(self.secrets)
+                    type: object
                   dnsName:
                     description: DNSName is the primary domain name for the cluster.
                     format: hostname
@@ -373,6 +467,56 @@ spec:
                       items:
                         type: string
                       type: array
+                    config:
+                      description: Config configures cluster-level settings for this
+                        cluster.
+                      properties:
+                        imagePullSecrets:
+                          description: ImagePullSecrets configures image pull secret
+                            resolution for this cluster.
+                          properties:
+                            mode:
+                              default: inherit
+                              description: Mode selects whether the cluster inherits
+                                platform defaults, disables pull secrets, or overrides
+                                them.
+                              enum:
+                              - inherit
+                              - disabled
+                              - override
+                              type: string
+                            secrets:
+                              description: Secrets is the list of Kubernetes image
+                                pull Secret references used when mode is override.
+                              items:
+                                description: ImagePullSecretReference identifies a
+                                  Kubernetes image pull Secret by name.
+                                properties:
+                                  name:
+                                    description: Name is the Kubernetes Secret name
+                                      (DNS-1123 subdomain, max 253 chars).
+                                    maxLength: 253
+                                    minLength: 1
+                                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                    type: string
+                                required:
+                                - name
+                                type: object
+                              maxItems: 1
+                              minItems: 1
+                              type: array
+                              x-kubernetes-list-map-keys:
+                              - name
+                              x-kubernetes-list-type: map
+                          type: object
+                          x-kubernetes-validations:
+                          - message: secrets must contain at least one entry when
+                              mode is override
+                            rule: (!has(self.mode) || self.mode != 'override') ||
+                              (has(self.secrets) && size(self.secrets) > 0)
+                          - message: secrets must only be set when mode is override
+                            rule: (has(self.mode) && self.mode == 'override') || !has(self.secrets)
+                      type: object
                     dnsName:
                       description: DNSName is the primary domain name for the cluster.
                       format: hostname

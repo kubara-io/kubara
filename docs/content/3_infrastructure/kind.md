@@ -160,7 +160,7 @@ That role is intentionally wide open for local evaluation. It is not a productio
 kubara then writes at least these secrets into OpenBao:
 
 - Grafana admin credentials at `<cluster>/<stage>/kube-prometheus-stack/grafana_credentials`
-- Optionally the Docker pull secret at `<cluster>/<stage>/cluster_secrets/docker_config` when `DOCKERCONFIG_BASE64` is present
+- Optionally the Docker pull secret at `<cluster>/<stage>/cluster_secrets/docker_config` when `DOCKERCONFIG_BASE64` is present and exactly one image pull secret is resolved for the hub cluster
 
 ### 6. Generate local overlay files
 

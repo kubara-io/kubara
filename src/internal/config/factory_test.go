@@ -30,6 +30,15 @@ func TestNewDefaultConfigWithCatalog(t *testing.T) {
 		assert.Equal(t, "https://git.example.com/platform/repo.git", got.GitOps.Repo.Git.Configs.URL)
 		assert.Equal(t, GitAuthModeHTTPS, got.GitOps.Repo.AuthMode)
 		assert.Equal(t, ClusterSecretsProviderAutoRotator, got.GitOps.ClusterSecrets.Provider)
+		assert.Equal(t, &PlatformConfig{
+			DefaultImagePullSecrets: &DefaultImagePullSecrets{
+				Enabled: true,
+				Secrets: []ImagePullSecretReference{{Name: DefaultImagePullSecretName}},
+			},
+		}, got.Config)
+		assert.Equal(t, &ClusterConfig{
+			ImagePullSecrets: &ClusterImagePullSecrets{Mode: ImagePullSecretsModeInherit},
+		}, got.Hub.Config)
 		assert.Equal(t, testClusterCatalogs(), got.Hub.Catalogs)
 		assert.Equal(t, service.StatusEnabled, got.Hub.Services["cert-manager"].Status)
 	})
@@ -113,6 +122,9 @@ func TestCreateSpokeScaffolding_DefaultsToGeneralCatalog(t *testing.T) {
 			ClassName: "traefik",
 		},
 	}, cluster.Networking)
+	assert.Equal(t, &ClusterConfig{
+		ImagePullSecrets: &ClusterImagePullSecrets{Mode: ImagePullSecretsModeInherit},
+	}, cluster.Config)
 }
 
 func TestCreateSpokeScaffolding_PersistsExplicitCatalogs(t *testing.T) {

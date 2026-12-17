@@ -70,6 +70,14 @@ func NewDefaultConfigWithCatalog(cwd string, catalogOptions catalog.LoadOptions)
 	}
 
 	return &Config{
+		Config: &PlatformConfig{
+			DefaultImagePullSecrets: &DefaultImagePullSecrets{
+				Enabled: true,
+				Secrets: []ImagePullSecretReference{
+					{Name: DefaultImagePullSecretName},
+				},
+			},
+		},
 		GitOps: NewDefaultGitOps(cwd),
 		Hub:    hub,
 	}, nil
@@ -104,6 +112,11 @@ func NewDefaultClusterWithCatalog(cwd string, catalogOptions catalog.LoadOptions
 			DNS: DNS{
 				Name:  "<subdomain.my-domain.com>",
 				Email: "<your-email@my-domain.com>",
+			},
+		},
+		Config: &ClusterConfig{
+			ImagePullSecrets: &ClusterImagePullSecrets{
+				Mode: ImagePullSecretsModeInherit,
 			},
 		},
 		Catalogs: append([]string(nil), effectiveCatalogOptions.Catalogs...),
@@ -183,6 +196,11 @@ func CreateSpokeScaffolding(name string, catalogOptions catalog.LoadOptions) Spo
 				DNS: DNS{
 					Name:  "<dns-name>",
 					Email: "<dns-mail>",
+				},
+			},
+			Config: &ClusterConfig{
+				ImagePullSecrets: &ClusterImagePullSecrets{
+					Mode: ImagePullSecretsModeInherit,
 				},
 			},
 			Catalogs: append([]string(nil), effectiveCatalogOptions.Catalogs...),
