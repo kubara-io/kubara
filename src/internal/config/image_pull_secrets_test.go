@@ -245,71 +245,101 @@ func TestPlatformSetupCRD_ImagePullSecretsValidation(t *testing.T) {
 			mutate: nil,
 		},
 		{
-			name: "defaultImagePullSecrets empty object defaults to enabled false",
+			name: "spec config empty object is valid",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{}
+				spec["config"] = map[string]any{}
 			},
 		},
 		{
-			name: "defaultImagePullSecrets disabled without secrets",
+			name: "spec top-level defaultImagePullSecrets is rejected as unknown field",
 			mutate: func(spec map[string]any) {
 				spec["defaultImagePullSecrets"] = map[string]any{
 					"enabled": false,
 				}
 			},
+			wantErr:     true,
+			errContains: "field is not declared by the CRD schema",
 		},
 		{
-			name: "defaultImagePullSecrets enabled with single valid secret",
+			name: "config.defaultImagePullSecrets empty object defaults to enabled false",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": "corp-registry"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{},
+				}
+			},
+		},
+		{
+			name: "config.defaultImagePullSecrets disabled without secrets",
+			mutate: func(spec map[string]any) {
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": false,
 					},
 				}
 			},
 		},
 		{
-			name: "defaultImagePullSecrets enabled with single-char valid DNS-1123 subdomain secret",
+			name: "config.defaultImagePullSecrets enabled with single valid secret",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": "a"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": "corp-registry"},
+						},
 					},
 				}
 			},
 		},
 		{
-			name: "defaultImagePullSecrets enabled with dotted DNS-1123 subdomain secret",
+			name: "config.defaultImagePullSecrets enabled with single-char valid DNS-1123 subdomain secret",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": "corp.registry-01.example.com"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": "a"},
+						},
 					},
 				}
 			},
 		},
 		{
-			name: "defaultImagePullSecrets enabled with max-length 253-char DNS-1123 secret",
+			name: "config.defaultImagePullSecrets enabled with dotted DNS-1123 subdomain secret",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": maxLengthValidName},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": "corp.registry-01.example.com"},
+						},
 					},
 				}
 			},
 		},
 		{
-			name: "defaultImagePullSecrets enabled with more than 1 secret fails maxItems",
+			name: "config.defaultImagePullSecrets enabled with max-length 253-char DNS-1123 secret",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": "corp-registry"},
-						map[string]any{"name": "partner-registry"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": maxLengthValidName},
+						},
+					},
+				}
+			},
+		},
+		{
+			name: "config.defaultImagePullSecrets enabled with more than 1 secret fails maxItems",
+			mutate: func(spec map[string]any) {
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": "corp-registry"},
+							map[string]any{"name": "partner-registry"},
+						},
 					},
 				}
 			},
@@ -317,32 +347,38 @@ func TestPlatformSetupCRD_ImagePullSecretsValidation(t *testing.T) {
 			errContains: "must have at most 1 item",
 		},
 		{
-			name: "defaultImagePullSecrets enabled without secrets fails CEL",
+			name: "config.defaultImagePullSecrets enabled without secrets fails CEL",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+					},
 				}
 			},
 			wantErr:     true,
 			errContains: "secrets must contain at least one entry when enabled is true",
 		},
 		{
-			name: "defaultImagePullSecrets enabled with empty secrets list fails",
+			name: "config.defaultImagePullSecrets enabled with empty secrets list fails",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{},
+					},
 				}
 			},
 			wantErr: true,
 		},
 		{
-			name: "defaultImagePullSecrets disabled with secrets fails CEL",
+			name: "config.defaultImagePullSecrets disabled with secrets fails CEL",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": false,
-					"secrets": []any{
-						map[string]any{"name": "corp-registry"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": false,
+						"secrets": []any{
+							map[string]any{"name": "corp-registry"},
+						},
 					},
 				}
 			},
@@ -350,11 +386,13 @@ func TestPlatformSetupCRD_ImagePullSecretsValidation(t *testing.T) {
 			errContains: "secrets must not be set when enabled is false",
 		},
 		{
-			name: "defaultImagePullSecrets omitted enabled with secrets fails CEL",
+			name: "config.defaultImagePullSecrets omitted enabled with secrets fails CEL",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"secrets": []any{
-						map[string]any{"name": "corp-registry"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"secrets": []any{
+							map[string]any{"name": "corp-registry"},
+						},
 					},
 				}
 			},
@@ -362,13 +400,15 @@ func TestPlatformSetupCRD_ImagePullSecretsValidation(t *testing.T) {
 			errContains: "secrets must not be set when enabled is false",
 		},
 		{
-			name: "defaultImagePullSecrets duplicate secret names fails listType map",
+			name: "config.defaultImagePullSecrets duplicate secret names fails listType map",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": "corp-registry"},
-						map[string]any{"name": "corp-registry"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": "corp-registry"},
+							map[string]any{"name": "corp-registry"},
+						},
 					},
 				}
 			},
@@ -376,60 +416,70 @@ func TestPlatformSetupCRD_ImagePullSecretsValidation(t *testing.T) {
 			errContains: "Duplicate value",
 		},
 		{
-			name: "defaultImagePullSecrets invalid uppercase DNS-1123 name fails",
+			name: "config.defaultImagePullSecrets invalid uppercase DNS-1123 name fails",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": "Corp-Registry"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": "Corp-Registry"},
+						},
 					},
 				}
 			},
 			wantErr: true,
 		},
 		{
-			name: "defaultImagePullSecrets invalid leading hyphen DNS-1123 name fails",
+			name: "config.defaultImagePullSecrets invalid leading hyphen DNS-1123 name fails",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": "-corp-registry"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": "-corp-registry"},
+						},
 					},
 				}
 			},
 			wantErr: true,
 		},
 		{
-			name: "defaultImagePullSecrets invalid underscore DNS-1123 name fails",
+			name: "config.defaultImagePullSecrets invalid underscore DNS-1123 name fails",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": "corp_registry"},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": "corp_registry"},
+						},
 					},
 				}
 			},
 			wantErr: true,
 		},
 		{
-			name: "defaultImagePullSecrets name exceeding 253 chars fails",
+			name: "config.defaultImagePullSecrets name exceeding 253 chars fails",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": tooLongName},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": tooLongName},
+						},
 					},
 				}
 			},
 			wantErr: true,
 		},
 		{
-			name: "defaultImagePullSecrets empty name fails",
+			name: "config.defaultImagePullSecrets empty name fails",
 			mutate: func(spec map[string]any) {
-				spec["defaultImagePullSecrets"] = map[string]any{
-					"enabled": true,
-					"secrets": []any{
-						map[string]any{"name": ""},
+				spec["config"] = map[string]any{
+					"defaultImagePullSecrets": map[string]any{
+						"enabled": true,
+						"secrets": []any{
+							map[string]any{"name": ""},
+						},
 					},
 				}
 			},

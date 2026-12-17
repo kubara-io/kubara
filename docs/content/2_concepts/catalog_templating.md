@@ -113,14 +113,15 @@ Templates supporting older CLI versions can fall back to this field.
 
 `.cluster.config.imagePullSecrets` (and each `.spokes[i].config.imagePullSecrets` on hub clusters) exposes **only the resolved list** of Kubernetes-style `{ name: "..." }` objects. It is always a non-nil array (`[]` when pull secrets are disabled). Currently at most 1 secret can be configured per `secrets` list (`minItems: 1`, `maxItems: 1`).
 
-In `config.yaml`, image pull secrets are configured via `spec.defaultImagePullSecrets` and per-cluster `config.imagePullSecrets` (`mode: inherit | disabled | override`):
+In `config.yaml`, image pull secrets are configured via `spec.config.defaultImagePullSecrets` and per-cluster `config.imagePullSecrets` (`mode: inherit | disabled | override`):
 
 ```yaml
 spec:
-  defaultImagePullSecrets:
-    enabled: true
-    secrets:
-      - name: corp-registry
+  config:
+    defaultImagePullSecrets:
+      enabled: true
+      secrets:
+        - name: corp-registry
   hub:
     config:
       imagePullSecrets:

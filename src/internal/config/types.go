@@ -68,9 +68,9 @@ type Config struct {
 	// +optional
 	BootstrapCatalog *string `json:"bootstrapCatalog,omitempty"`
 
-	// DefaultImagePullSecrets configures platform-wide default image pull secrets inherited by clusters.
+	// Config configures platform-wide settings.
 	// +optional
-	DefaultImagePullSecrets *DefaultImagePullSecrets `json:"defaultImagePullSecrets,omitempty"`
+	Config *PlatformConfig `json:"config,omitempty"`
 
 	// GitOps defines the GitOps engine and repository tracking configuration.
 	GitOps *GitOps `json:"gitops"`
@@ -83,6 +83,13 @@ type Config struct {
 	// +listMapKey=name
 	// +optional
 	Spokes []SpokeCluster `json:"spokes,omitempty"`
+}
+
+// PlatformConfig configures platform-wide settings.
+type PlatformConfig struct {
+	// DefaultImagePullSecrets configures platform-wide default image pull secrets inherited by clusters.
+	// +optional
+	DefaultImagePullSecrets *DefaultImagePullSecrets `json:"defaultImagePullSecrets,omitempty"`
 }
 
 // ImagePullSecretReference identifies a Kubernetes image pull Secret by name.
@@ -142,6 +149,14 @@ type ClusterImagePullSecrets struct {
 	// +kubebuilder:validation:MaxItems=1
 	// +optional
 	Secrets []ImagePullSecretReference `json:"secrets,omitempty"`
+}
+
+// DefaultImagePullSecrets returns the platform-wide default image pull secrets configuration, or nil if unset.
+func (c *Config) DefaultImagePullSecrets() *DefaultImagePullSecrets {
+	if c == nil || c.Config == nil {
+		return nil
+	}
+	return c.Config.DefaultImagePullSecrets
 }
 
 // AllClusters yields pointers to the hub cluster followed by all spoke clusters.

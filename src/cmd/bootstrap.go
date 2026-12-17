@@ -173,7 +173,7 @@ func (flags *BootstrapFlags) ToOptions(cmd *cli.Command) (*bootstrap.Options, er
 		Kubeconfig:              kubeconf,
 		Catalog:                 loadedCatalog,
 		ClusterConfig:           clusterConfig,
-		DefaultImagePullSecrets: cs.GetConfig().DefaultImagePullSecrets,
+		DefaultImagePullSecrets: cs.GetConfig().DefaultImagePullSecrets(),
 		GitOps:                  gitopsCfg,
 		ClusterName:             clusterName,
 		WorkDir:                 cwd,

@@ -1193,10 +1193,12 @@ clusters:
 	assert.Equal(t, "test-hub", cfg.Hub.Name)
 	assert.Equal(t, Hub, cfg.Hub.Type)
 	assert.Empty(t, cfg.Spokes)
-	assert.Equal(t, &DefaultImagePullSecrets{
-		Enabled: true,
-		Secrets: []ImagePullSecretReference{{Name: DefaultImagePullSecretName}},
-	}, cfg.DefaultImagePullSecrets)
+	assert.Equal(t, &PlatformConfig{
+		DefaultImagePullSecrets: &DefaultImagePullSecrets{
+			Enabled: true,
+			Secrets: []ImagePullSecretReference{{Name: DefaultImagePullSecretName}},
+		},
+	}, cfg.Config)
 
 	// When persisted, it is written as PlatformSetup with top-level gitops and hub, without clusters, type, or cluster.argocd
 	saved, err := os.ReadFile(path)
@@ -1211,12 +1213,15 @@ clusters:
 	spec := rawDoc["spec"].(map[string]any)
 	assert.Contains(t, spec, "gitops")
 	assert.Contains(t, spec, "hub")
+	assert.NotContains(t, spec, "defaultImagePullSecrets")
 	assert.Equal(t, map[string]any{
-		"enabled": true,
-		"secrets": []any{
-			map[string]any{"name": DefaultImagePullSecretName},
+		"defaultImagePullSecrets": map[string]any{
+			"enabled": true,
+			"secrets": []any{
+				map[string]any{"name": DefaultImagePullSecretName},
+			},
 		},
-	}, spec["defaultImagePullSecrets"])
+	}, spec["config"])
 	assert.NotContains(t, spec, "clusters")
 	hubMap := spec["hub"].(map[string]any)
 	assert.NotContains(t, hubMap, "type")
@@ -1427,7 +1432,10 @@ func TestConfigStore_DynamicJSONSchemaForHubAndSpokes(t *testing.T) {
 	require.NoError(t, err)
 
 	specProps := schema["properties"].(map[string]any)["spec"].(map[string]any)["properties"].(map[string]any)
-	assert.Contains(t, specProps, "defaultImagePullSecrets")
+	assert.Contains(t, specProps, "config")
+	assert.NotContains(t, specProps, "defaultImagePullSecrets")
+	specConfigProps := specProps["config"].(map[string]any)["properties"].(map[string]any)
+	assert.Contains(t, specConfigProps, "defaultImagePullSecrets")
 	hubProps := specProps["hub"].(map[string]any)["properties"].(map[string]any)
 	assert.Contains(t, hubProps, "config")
 	assert.NotContains(t, hubProps, "imagePullSecrets")

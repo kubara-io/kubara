@@ -92,10 +92,12 @@ func TestInitLocalModeScaffoldsLocalCluster(t *testing.T) {
 	assert.Equal(t, "test-cluster", generated.Spec.Hub.Name)
 	assert.Equal(t, "local", generated.Spec.Hub.Stage)
 	assert.Equal(t, "test-cluster-local.traefik.me", generated.Spec.Hub.DNSName)
-	assert.Equal(t, &config.DefaultImagePullSecrets{
-		Enabled: true,
-		Secrets: []config.ImagePullSecretReference{{Name: config.DefaultImagePullSecretName}},
-	}, generated.Spec.DefaultImagePullSecrets)
+	assert.Equal(t, &config.PlatformConfig{
+		DefaultImagePullSecrets: &config.DefaultImagePullSecrets{
+			Enabled: true,
+			Secrets: []config.ImagePullSecretReference{{Name: config.DefaultImagePullSecretName}},
+		},
+	}, generated.Spec.Config)
 	assert.Equal(t, &config.ClusterConfig{
 		ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeInherit},
 	}, generated.Spec.Hub.Config)
@@ -158,10 +160,12 @@ func TestInitPersistsBootstrapCatalogOverride(t *testing.T) {
 	assert.Equal(t, config.GitOpsEngineArgoCD, generated.Spec.GitOps.Engine)
 	assert.Equal(t, config.ArgoCDSelfManagedEnabled, generated.Spec.GitOps.SelfManaged)
 	assert.Equal(t, []string{generalPath}, generated.Spec.Hub.Catalogs)
-	assert.Equal(t, &config.DefaultImagePullSecrets{
-		Enabled: true,
-		Secrets: []config.ImagePullSecretReference{{Name: config.DefaultImagePullSecretName}},
-	}, generated.Spec.DefaultImagePullSecrets)
+	assert.Equal(t, &config.PlatformConfig{
+		DefaultImagePullSecrets: &config.DefaultImagePullSecrets{
+			Enabled: true,
+			Secrets: []config.ImagePullSecretReference{{Name: config.DefaultImagePullSecretName}},
+		},
+	}, generated.Spec.Config)
 	assert.Equal(t, &config.ClusterConfig{
 		ImagePullSecrets: &config.ClusterImagePullSecrets{Mode: config.ImagePullSecretsModeInherit},
 	}, generated.Spec.Hub.Config)

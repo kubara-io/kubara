@@ -8,11 +8,23 @@ import (
 
 const DefaultImagePullSecretName = "image-pull-secret"
 
-func ensureDefaultImagePullSecrets(config map[string]any) {
-	if existing, exists := config["defaultImagePullSecrets"]; exists && existing != nil {
+func ensureDefaultImagePullSecrets(spec map[string]any) {
+	var platformConfig map[string]any
+	if raw, exists := spec["config"]; !exists || raw == nil {
+		platformConfig = map[string]any{}
+		spec["config"] = platformConfig
+	} else {
+		var ok bool
+		platformConfig, ok = raw.(map[string]any)
+		if !ok {
+			return
+		}
+	}
+
+	if existing, exists := platformConfig["defaultImagePullSecrets"]; exists && existing != nil {
 		return
 	}
-	config["defaultImagePullSecrets"] = map[string]any{
+	platformConfig["defaultImagePullSecrets"] = map[string]any{
 		"enabled": true,
 		"secrets": []any{
 			map[string]any{
@@ -26,7 +38,7 @@ func ensureDefaultImagePullSecrets(config map[string]any) {
 // It moves clusters[].argocd from the hub cluster to a top-level gitops configuration,
 // promotes the hub cluster to top-level hub, moves spoke clusters to top-level spokes,
 // removes the argocd and type keys from all clusters, removes the clusters key, and
-// initializes defaultImagePullSecrets when absent.
+// initializes config.defaultImagePullSecrets when absent.
 func migrateV1Alpha6Config(config map[string]any) error {
 	log.Info().Msg("migrating config from v1alpha6 format to v1alpha7")
 

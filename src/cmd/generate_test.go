@@ -573,7 +573,7 @@ clusters:
 	migrated := string(migratedBytes)
 	assert.Contains(t, migrated, "apiVersion: kubara.io/v1alpha7")
 	assert.Contains(t, migrated, "kind: PlatformSetup")
-	assert.Contains(t, migrated, "defaultImagePullSecrets:")
+	assert.Contains(t, migrated, "config:\n    defaultImagePullSecrets:")
 	assert.Contains(t, migrated, "enabled: true")
 	assert.Contains(t, migrated, "name: image-pull-secret")
 	assert.Contains(t, migrated, "gitops:")

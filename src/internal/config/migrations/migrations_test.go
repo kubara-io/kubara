@@ -376,12 +376,15 @@ func TestMigrateV1Alpha6Config(t *testing.T) {
 	assert.NotNil(t, gitops["helmRepo"])
 	assert.Equal(t, map[string]any{"provider": "auto-rotator"}, gitops["clusterSecrets"])
 
+	assert.NotContains(t, config, "defaultImagePullSecrets")
 	assert.Equal(t, map[string]any{
-		"enabled": true,
-		"secrets": []any{
-			map[string]any{"name": "image-pull-secret"},
+		"defaultImagePullSecrets": map[string]any{
+			"enabled": true,
+			"secrets": []any{
+				map[string]any{"name": "image-pull-secret"},
+			},
 		},
-	}, config["defaultImagePullSecrets"])
+	}, config["config"])
 
 	assert.NotContains(t, config, "clusters")
 
@@ -409,42 +412,66 @@ func TestMigrateV1Alpha6Config_DefaultImagePullSecrets(t *testing.T) {
 	}
 
 	tests := []struct {
-		name string
-		cfg  map[string]any
-		want map[string]any
+		name       string
+		cfg        map[string]any
+		wantConfig map[string]any
 	}{
 		{
-			name: "initializes defaultImagePullSecrets on hub-without-clusters path",
+			name: "initializes config.defaultImagePullSecrets on hub-without-clusters path",
 			cfg: map[string]any{
 				"version": ConfigVersionV1Alpha6,
 				"hub":     map[string]any{"name": "hub-cluster", "type": "hub"},
 			},
-			want: wantDefault,
-		},
-		{
-			name: "initializes defaultImagePullSecrets when key is explicitly nil",
-			cfg: map[string]any{
-				"version":                 ConfigVersionV1Alpha6,
-				"defaultImagePullSecrets": nil,
-				"hub":                     map[string]any{"name": "hub-cluster"},
+			wantConfig: map[string]any{
+				"defaultImagePullSecrets": wantDefault,
 			},
-			want: wantDefault,
 		},
 		{
-			name: "preserves existing defaultImagePullSecrets if already configured",
+			name: "initializes config.defaultImagePullSecrets when config key is explicitly nil",
 			cfg: map[string]any{
-				"version":                 ConfigVersionV1Alpha6,
+				"version": ConfigVersionV1Alpha6,
+				"config":  nil,
+				"hub":     map[string]any{"name": "hub-cluster"},
+			},
+			wantConfig: map[string]any{
+				"defaultImagePullSecrets": wantDefault,
+			},
+		},
+		{
+			name: "initializes config.defaultImagePullSecrets when defaultImagePullSecrets key is explicitly nil",
+			cfg: map[string]any{
+				"version": ConfigVersionV1Alpha6,
+				"config": map[string]any{
+					"defaultImagePullSecrets": nil,
+				},
+				"hub": map[string]any{"name": "hub-cluster"},
+			},
+			wantConfig: map[string]any{
+				"defaultImagePullSecrets": wantDefault,
+			},
+		},
+		{
+			name: "preserves existing config.defaultImagePullSecrets and sibling keys if already configured",
+			cfg: map[string]any{
+				"version": ConfigVersionV1Alpha6,
+				"config": map[string]any{
+					"defaultImagePullSecrets": map[string]any{"enabled": false},
+					"other":                   "value",
+				},
+				"hub": map[string]any{"name": "hub-cluster"},
+			},
+			wantConfig: map[string]any{
 				"defaultImagePullSecrets": map[string]any{"enabled": false},
-				"hub":                     map[string]any{"name": "hub-cluster"},
+				"other":                   "value",
 			},
-			want: map[string]any{"enabled": false},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			require.NoError(t, migrateV1Alpha6Config(tt.cfg))
-			assert.Equal(t, tt.want, tt.cfg["defaultImagePullSecrets"])
+			assert.NotContains(t, tt.cfg, "defaultImagePullSecrets")
+			assert.Equal(t, tt.wantConfig, tt.cfg["config"])
 		})
 	}
 }

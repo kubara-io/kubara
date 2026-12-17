@@ -70,10 +70,12 @@ func NewDefaultConfigWithCatalog(cwd string, catalogOptions catalog.LoadOptions)
 	}
 
 	return &Config{
-		DefaultImagePullSecrets: &DefaultImagePullSecrets{
-			Enabled: true,
-			Secrets: []ImagePullSecretReference{
-				{Name: DefaultImagePullSecretName},
+		Config: &PlatformConfig{
+			DefaultImagePullSecrets: &DefaultImagePullSecrets{
+				Enabled: true,
+				Secrets: []ImagePullSecretReference{
+					{Name: DefaultImagePullSecretName},
+				},
 			},
 		},
 		GitOps: NewDefaultGitOps(cwd),

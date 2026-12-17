@@ -30,10 +30,12 @@ func TestNewDefaultConfigWithCatalog(t *testing.T) {
 		assert.Equal(t, "https://git.example.com/platform/repo.git", got.GitOps.Repo.Git.Configs.URL)
 		assert.Equal(t, GitAuthModeHTTPS, got.GitOps.Repo.AuthMode)
 		assert.Equal(t, ClusterSecretsProviderAutoRotator, got.GitOps.ClusterSecrets.Provider)
-		assert.Equal(t, &DefaultImagePullSecrets{
-			Enabled: true,
-			Secrets: []ImagePullSecretReference{{Name: DefaultImagePullSecretName}},
-		}, got.DefaultImagePullSecrets)
+		assert.Equal(t, &PlatformConfig{
+			DefaultImagePullSecrets: &DefaultImagePullSecrets{
+				Enabled: true,
+				Secrets: []ImagePullSecretReference{{Name: DefaultImagePullSecretName}},
+			},
+		}, got.Config)
 		assert.Equal(t, &ClusterConfig{
 			ImagePullSecrets: &ClusterImagePullSecrets{Mode: ImagePullSecretsModeInherit},
 		}, got.Hub.Config)

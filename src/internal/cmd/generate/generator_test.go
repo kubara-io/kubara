@@ -327,6 +327,7 @@ func TestBuildTemplateContext_ResolvesClusterImagePullSecrets(t *testing.T) {
 			tmplCtx, err := buildTemplateContext(tt.cluster, bctx)
 			require.NoError(t, err)
 			assert.NotContains(t, tmplCtx, "defaultImagePullSecrets")
+			assert.NotContains(t, tmplCtx, "config")
 
 			clusterMap, ok := tmplCtx["cluster"].(map[string]any)
 			require.True(t, ok)

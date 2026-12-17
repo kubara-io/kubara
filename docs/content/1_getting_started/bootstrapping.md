@@ -165,10 +165,11 @@ kind: PlatformSetup
 metadata:
   name: example
 spec:
-  defaultImagePullSecrets:
-    enabled: true
-    secrets:
-      - name: image-pull-secret
+  config:
+    defaultImagePullSecrets:
+      enabled: true
+      secrets:
+        - name: image-pull-secret
   gitops:
     clusterSecrets:
       provider: auto-rotator
@@ -242,7 +243,7 @@ supported version as described in [STACKIT SKE configuration](../3_infrastructur
 
 `spec.bootstrapCatalog` is optional and defaults to kubara's versioned bootstrap catalog. It provides the fixed `argo-cd`, `bootstrap-crds`, and `cluster-credential-rotator` services, which do not appear under the configurable `services` map. Each cluster's ordered `catalogs` list provides its configurable platform services and templates.
 
-Image pull secrets are configured explicitly via `spec.defaultImagePullSecrets` (`enabled` + `secrets`) and per-cluster `config.imagePullSecrets` (`mode: inherit | disabled | override`). New configs (`kubara init`) and migrated configs are initialized with `defaultImagePullSecrets: { enabled: true, secrets: [{ name: image-pull-secret }] }`. Both fields remain optional; when omitted, platform defaults behave as `enabled: false` and clusters behave as `mode: inherit`. When `secrets` is specified, it accepts exactly 1 entry (`minItems: 1`, `maxItems: 1`). During hub bootstrap:
+Image pull secrets are configured explicitly via `spec.config.defaultImagePullSecrets` (`enabled` + `secrets`) and per-cluster `config.imagePullSecrets` (`mode: inherit | disabled | override`). New configs (`kubara init`) and migrated configs are initialized with `spec.config.defaultImagePullSecrets: { enabled: true, secrets: [{ name: image-pull-secret }] }`. Both fields remain optional; when omitted, platform defaults behave as `enabled: false` and clusters behave as `mode: inherit`. When `secrets` is specified, it accepts exactly 1 entry (`minItems: 1`, `maxItems: 1`). During hub bootstrap:
 
 * **0 resolved secrets (disabled)**: No pull secret is created (and no local OpenBao entry is seeded). If `DOCKERCONFIG_BASE64` is set, `kubara bootstrap` logs a warning and ignores it without base64 validation.
 * **1 resolved secret**: If `DOCKERCONFIG_BASE64` is set, `kubara bootstrap` validates it and creates the secret with that exact name in the `argocd` namespace (and seeds local OpenBao in `--local` mode). If unset, it logs a warning and skips secret creation (assuming external or External Secrets Operator management).

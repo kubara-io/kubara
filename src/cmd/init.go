@@ -172,7 +172,7 @@ func (o *InitOptions) Run() error {
 		}
 		clusterName = defaultCfg.Hub.Name
 
-		cs.GetConfig().DefaultImagePullSecrets = defaultCfg.DefaultImagePullSecrets
+		cs.GetConfig().Config = defaultCfg.Config
 		cs.GetConfig().Hub = defaultCfg.Hub
 		cs.GetConfig().GitOps = defaultCfg.GitOps
 		o.applyBootstrapCatalogOverride(cs.GetConfig())

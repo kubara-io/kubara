@@ -462,7 +462,7 @@ func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error
 		return fmt.Errorf("save config with local profile: %w", err)
 	}
 	opts.ClusterConfig = clusterConfig
-	opts.DefaultImagePullSecrets = configStore.GetConfig().DefaultImagePullSecrets
+	opts.DefaultImagePullSecrets = configStore.GetConfig().DefaultImagePullSecrets()
 
 	log.Info().Msg("Regenerating local Helm artifacts")
 	generateOptions := &generatecmd.Options{

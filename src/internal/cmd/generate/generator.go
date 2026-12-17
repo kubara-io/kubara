@@ -345,7 +345,7 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 			Spokes:                  cnf.Spokes,
 			GitOps:                  cnf.GitOps,
 			GitOpsOverrides:         target.gitopsOverrides,
-			DefaultImagePullSecrets: cnf.DefaultImagePullSecrets,
+			DefaultImagePullSecrets: cnf.DefaultImagePullSecrets(),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("build template context for cluster %q: %w", cluster.Name, err)

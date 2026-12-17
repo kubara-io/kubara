@@ -30,13 +30,20 @@ func writeBootstrapTestConfig(t *testing.T, dir string, defaults *config.Default
 		}
 	}
 
+	var platformCfg *config.PlatformConfig
+	if defaults != nil {
+		platformCfg = &config.PlatformConfig{
+			DefaultImagePullSecrets: defaults,
+		}
+	}
+
 	doc := map[string]any{
 		"apiVersion": config.PlatformSetupAPIVersion,
 		"kind":       config.PlatformSetupKind,
 		"metadata":   map[string]any{"name": "platform"},
 		"spec": config.Config{
-			BootstrapCatalog:        &bootstrapPath,
-			DefaultImagePullSecrets: defaults,
+			BootstrapCatalog: &bootstrapPath,
+			Config:           platformCfg,
 			GitOps: &config.GitOps{
 				Engine:      config.GitOpsEngineArgoCD,
 				SelfManaged: config.GitOpsSelfManagedEnabled,
@@ -74,6 +81,12 @@ func TestBootstrapFlags_ToOptions_ImagePullSecretsValidation(t *testing.T) {
 		dockerconfig   string
 		wantErr        string
 	}{
+		{
+			name:          "hub with omitted spec.config skips invalid DOCKERCONFIG_BASE64 validation",
+			defaults:      nil,
+			targetCluster: "hub-cluster",
+			dockerconfig:  invalidB64,
+		},
 		{
 			name:          "hub with 0 resolved secrets skips invalid DOCKERCONFIG_BASE64 validation",
 			defaults:      &config.DefaultImagePullSecrets{Enabled: false},
