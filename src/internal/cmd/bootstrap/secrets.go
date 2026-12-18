@@ -38,15 +38,28 @@ func (sm *SecretManager) CreateHubSecrets(ctx context.Context, o *Options) error
 	k8sOpts.FieldManager = "kubara-hub-secrets"
 	k8sOpts.DryRun = o.DryRun
 
+	engine := o.gitOpsEngine()
+	targetNamespace := namespaceForEngine(engine)
+
 	var manifest []byte
-	imagePullSecret, err := sm.createImagePullSecret(o.Credentials, argocdNamespace)
+	imagePullSecret, err := sm.createImagePullSecret(o.Credentials, targetNamespace)
 	if err != nil {
 		return fmt.Errorf("create image pull secret: %w", err)
 	}
-	secrets := []*corev1.Secret{
-		sm.createGitRepositorySecret(o.ClusterConfig, o.GitOps, o.Credentials),
-		imagePullSecret,
-		sm.createHelmRepositorySecret(o.ClusterConfig, o.GitOps, o.Credentials),
+
+	var secrets []*corev1.Secret
+	if engine == config.GitOpsEngineFlux {
+		secrets = []*corev1.Secret{
+			sm.createFluxGitRepositorySecret(o.GitOps, o.Credentials),
+			imagePullSecret,
+			sm.createFluxHelmRepositorySecret(o.GitOps, o.Credentials),
+		}
+	} else {
+		secrets = []*corev1.Secret{
+			sm.createGitRepositorySecret(o.ClusterConfig, o.GitOps, o.Credentials),
+			imagePullSecret,
+			sm.createHelmRepositorySecret(o.ClusterConfig, o.GitOps, o.Credentials),
+		}
 	}
 
 	for _, secret := range secrets {
@@ -88,6 +101,81 @@ func (sm *SecretManager) CreateHubSecrets(ctx context.Context, o *Options) error
 
 	log.Info().Msg("Created hub secrets successfully")
 	return nil
+}
+
+// createFluxGitRepositorySecret creates the Flux v2 GitRepository auth secret in flux-system.
+// For public HTTPS repositories (no credentials configured), it creates an empty secret so
+// GitRepository.spec.secretRef remains consistent across public and private setups.
+func (sm *SecretManager) createFluxGitRepositorySecret(gitops *config.GitOps, creds *Credentials) *corev1.Secret {
+	if gitops == nil {
+		return nil
+	}
+
+	gitURL := ""
+	if gitops.Repo.Git != nil {
+		gitURL = gitops.Repo.Git.Configs.URL
+	}
+
+	stringData := map[string]string{}
+	if creds != nil {
+		switch {
+		case creds.GitSSHPrivateKey != "" || utils.IsSSHGitURL(gitURL):
+			if creds.GitSSHPrivateKey != "" {
+				stringData["identity"] = creds.GitSSHPrivateKey
+			}
+		case creds.GitGitHubAppID != "":
+			stringData["githubAppID"] = creds.GitGitHubAppID
+			stringData["githubAppInstallationID"] = creds.GitGitHubAppInstallationID
+			stringData["githubAppPrivateKey"] = creds.GitGitHubAppPrivateKey
+			if creds.GitGitHubAppEnterpriseBaseURL != "" {
+				stringData["githubAppBaseURL"] = creds.GitGitHubAppEnterpriseBaseURL
+			}
+		default:
+			if creds.GitUsername != "" && creds.GitPassword != "" {
+				stringData["username"] = creds.GitUsername
+				stringData["password"] = creds.GitPassword
+			}
+		}
+	}
+
+	return &corev1.Secret{
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: "v1",
+			Kind:       "Secret",
+		},
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "git-repo-auth",
+			Namespace: fluxNamespace,
+		},
+		Type:       corev1.SecretTypeOpaque,
+		StringData: stringData,
+	}
+}
+
+// createFluxHelmRepositorySecret creates the Flux v2 HelmRepository auth secret in flux-system.
+func (sm *SecretManager) createFluxHelmRepositorySecret(gitops *config.GitOps, creds *Credentials) *corev1.Secret {
+	if gitops == nil || gitops.HelmRepo == nil || strings.TrimSpace(gitops.HelmRepo.URL) == "" {
+		return nil
+	}
+	if creds == nil || (creds.HelmRepoUsername == "" && creds.HelmRepoPassword == "") {
+		return nil
+	}
+
+	return &corev1.Secret{
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: "v1",
+			Kind:       "Secret",
+		},
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "helm-charts-repository",
+			Namespace: fluxNamespace,
+		},
+		Type: corev1.SecretTypeOpaque,
+		StringData: map[string]string{
+			"username": creds.HelmRepoUsername,
+			"password": creds.HelmRepoPassword,
+		},
+	}
 }
 
 // createGitRepositorySecret creates the ArgoCD git repository secret

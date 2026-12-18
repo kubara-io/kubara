@@ -502,6 +502,18 @@ kubara bootstrap <cluster-name-from-config-yaml> \
 
 After a successful bootstrap run, your platform should be operational.
 
+!!! tip "Using Flux v2 (`spec.gitops.engine: flux`)"
+    Set `spec.gitops.engine: flux` in `config.yaml` before running `kubara generate --helm` and `kubara bootstrap <hub-cluster-name>`.
+    Flux controllers run in namespace `flux-system`. Verify reconciliation with:
+
+    ```bash
+    kubectl get gitrepository,kustomization,helmrelease -n flux-system
+    ```
+
+    When adding a **new** custom `values-*.yaml` file under `platform-configs/<cluster>/helm/<service>/`, re-run `kubara generate --helm` once so the generated `kustomization.yaml` and `HelmRelease.spec.valuesFrom` include it (edits to existing files reconcile automatically on `git push`).
+
+    To enable a Flux UI, set `services.headlamp.status: enabled` in `config.yaml` (includes the `@headlamp-k8s/flux` plugin at `https://flux.<cluster.dnsName>` or via `kubectl port-forward svc/headlamp -n headlamp 4466:80`).
+
 ---
 
 ## 5. Access the Argo CD Dashboard

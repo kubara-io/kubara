@@ -118,6 +118,7 @@ type GitOpsEngine string
 
 const (
 	GitOpsEngineArgoCD GitOpsEngine = "argocd"
+	GitOpsEngineFlux   GitOpsEngine = "flux"
 )
 
 type GitOpsSelfManagedStatus string
@@ -131,7 +132,7 @@ const (
 type GitOps struct {
 	// Engine specifies the GitOps engine implementation.
 	// +kubebuilder:default=argocd
-	// +kubebuilder:validation:Enum=argocd
+	// +kubebuilder:validation:Enum=argocd;flux
 	// +optional
 	Engine GitOpsEngine `json:"engine,omitempty"`
 

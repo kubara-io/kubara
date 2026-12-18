@@ -20,10 +20,11 @@ import (
 
 // ApplyOptions for server-side apply operations
 type ApplyOptions struct {
-	FieldManager   string
-	ForceConflicts bool
-	DryRun         bool
-	Validate       bool
+	FieldManager     string
+	ForceConflicts   bool
+	DryRun           bool
+	Validate         bool
+	DefaultNamespace string
 }
 
 // DefaultApplyOptions returns default apply options
@@ -67,6 +68,10 @@ func (c *Client) ApplyManifest(ctx context.Context, manifest []byte, opts ApplyO
 
 // ResourceInterface returns the dynamic resource interface for the given object.
 func (c *Client) ResourceInterface(obj *unstructured.Unstructured) (dynamic.ResourceInterface, error) {
+	return c.resourceInterfaceWithDefaultNamespace(obj, "")
+}
+
+func (c *Client) resourceInterfaceWithDefaultNamespace(obj *unstructured.Unstructured, defaultNamespace string) (dynamic.ResourceInterface, error) {
 	gvk := obj.GroupVersionKind()
 	gvr, scope, err := c.getGVR(gvk)
 	if err != nil {
@@ -75,6 +80,9 @@ func (c *Client) ResourceInterface(obj *unstructured.Unstructured) (dynamic.Reso
 
 	if scope == meta.RESTScopeNamespace {
 		ns := obj.GetNamespace()
+		if ns == "" {
+			ns = defaultNamespace
+		}
 		if ns == "" {
 			ns = "default"
 		}
@@ -90,7 +98,7 @@ func (c *Client) ApplyObject(ctx context.Context, obj *unstructured.Unstructured
 		opts.FieldManager = "kubara"
 	}
 
-	dr, err := c.ResourceInterface(obj)
+	dr, err := c.resourceInterfaceWithDefaultNamespace(obj, opts.DefaultNamespace)
 	if err != nil {
 		return fmt.Errorf("get resource interface for %q \"%s/%s\": %w",
 			obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)

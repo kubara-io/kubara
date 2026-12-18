@@ -1,6 +1,6 @@
 | status       | date       | decision-makers | consulted          | informed           |
 |--------------|------------|-----------------|--------------------|--------------------|
-| **proposed** | 2026-09-01 | kubara-Team     |                    |                    |
+| **accepted** | 2026-12-18 | kubara-Team     |                    |                    |
 
 # Support multiple GitOps engines and top-level GitOps configuration
 
@@ -85,7 +85,8 @@ gitops:
   engine: argocd
   selfManaged: enabled
   repo:
-    https:
+    authMode: https
+    git:
       configs:
         url: https://github.com/my-org/platform-configs.git
         targetRevision: main
@@ -140,7 +141,8 @@ gitops:
   engine: flux
   selfManaged: enabled
   repo:
-    https:
+    authMode: https
+    git:
       configs:
         url: https://github.com/my-org/platform-configs.git
         targetRevision: main
@@ -181,7 +183,8 @@ gitops:
   engine: argocd
   selfManaged: enabled
   repo:
-    https:
+    authMode: https
+    git:
       configs:
         url: https://github.com/my-org/platform-configs.git
         targetRevision: main
@@ -221,6 +224,17 @@ spokes:
         status: enabled
 ```
 
+
+---
+
+## Flux v2 Implementation Notes (MVP Decisions)
+
+- **Bootstrap mechanism (`flux2` Helm Chart):** Uses the CNCF/Apache-2.0 `fluxcd-community/flux2` umbrella chart in `catalogs/bootstrap` so Flux CRDs and controllers install in the same single-pass `kubara bootstrap` pipeline as Argo CD (no 2-phase operator wait loop, no AGPL-3.0 licensing dependency). Workload manifests (`GitRepository`, `Kustomization`, `HelmRelease`) remain portable if `flux-operator` is adopted later.
+- **Self-managed reconciliation (`selfManaged: enabled`):** `kubara bootstrap` installs the Flux controllers, `GitRepository/platform-configs`, and a root `Kustomization` (`<hub>-flux-manifests`, `prune: true`) syncing `platform-configs/<hub>/helm/flux/manifests/` from Git. New services, spokes, and `values-*.yaml` changes reconcile via `kubara generate --helm && git push` without re-running `kubara bootstrap`.
+- **Cross-repository values layering:** Each cluster renders a `kustomization.yaml` (`configMapGenerator`) consumed by `HelmRelease.spec.valuesFrom`. `kubara generate` discovers existing `additional-values.yaml` and `values-*.yaml` files automatically; after adding a *new* `values-*.yaml` file, run `kubara generate --helm` once.
+- **Namespace ownership & spoke `storageNamespace`:** Hub `HelmRelease`s store Helm release state in `storageNamespace: flux-system` and spoke `HelmRelease`s use `storageNamespace: default` (since passive spokes do not run `flux-system`), with `install.createNamespace: true` to support charts with `pre-install` hooks (e.g., `kyverno`, `velero`).
+- **Spoke credentials:** `cluster-credential-rotator` automatically switches to `--flux-enabled` and projects rotating `<spoke>-kubeconfig` secrets (key `value`) into `flux-system`.
+- **Flux UI (`Headlamp` instead of `Capacitor`):** In-cluster Capacitor (`ghcr.io/gimlet-io/capacitor`, last release `v0.4.8`) is no longer actively maintained and is incompatible with Flux v2.10 (`v1beta2`/`v2beta1` APIs removed; Capacitor Next pivoted to a local desktop CLI client). Kubara therefore provides CNCF **Headlamp** with the official `@headlamp-k8s/flux` plugin (Apache-2.0) as an independent `general` catalog service in namespace `headlamp` (keeping `flux-system` strictly controller-only).
 
 ---
 

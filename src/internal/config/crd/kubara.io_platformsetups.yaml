@@ -69,6 +69,7 @@ spec:
                     description: Engine specifies the GitOps engine implementation.
                     enum:
                     - argocd
+                    - flux
                     type: string
                   helmRepo:
                     description: HelmRepo configures an optional Helm chart repository.

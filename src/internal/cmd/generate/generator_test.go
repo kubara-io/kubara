@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -29,6 +30,7 @@ func TestBuildEnabledServiceTemplatePathPredicate_SkipsDisabledConfigsService(t 
 				},
 			},
 		},
+		config.GitOpsEngineArgoCD,
 	)
 
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "loki", "values.generated.yaml.tplt")))
@@ -44,11 +46,36 @@ func TestBuildEnabledServiceTemplatePathPredicate_AlwaysIncludesBootstrapService
 						ChartPath: "argo-cd",
 					},
 				},
+				"flux": {
+					Spec: catalog.ServiceSpec{
+						ChartPath: "flux",
+					},
+				},
 			},
 		},
+		config.GitOpsEngineArgoCD,
 	)
 
 	assert.True(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
+	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "flux", "values.generated.yaml.tplt")))
+}
+
+func TestBuildEnabledServiceTemplatePathPredicate_SelectsActiveGitOpsEngine(t *testing.T) {
+	cat := catalog.Catalog{
+		Services: map[string]catalog.ServiceDefinition{
+			"argo-cd": {Spec: catalog.ServiceSpec{ChartPath: "argo-cd"}},
+			"flux":    {Spec: catalog.ServiceSpec{ChartPath: "flux"}},
+			"bootstrap-crds": {
+				Spec: catalog.ServiceSpec{ChartPath: "bootstrap-crds"},
+			},
+		},
+	}
+
+	predicate := buildServiceTemplateFilter(config.Cluster{}, cat, config.GitOpsEngineFlux)
+
+	assert.True(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "flux", "values.generated.yaml.tplt")))
+	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
+	assert.True(t, predicate(filepath.Join(render.DefaultPlatformComponentsPath, render.Helm.String(), "bootstrap-crds", "Chart.yaml")))
 }
 
 func TestBuildTemplateContext_IncludesEmptyHelmRepoWhenUnconfigured(t *testing.T) {
@@ -103,6 +130,7 @@ func TestBuildEnabledServiceTemplatePathPredicate_SkipsHubOnlyBootstrapServiceFo
 				},
 			},
 		},
+		config.GitOpsEngineArgoCD,
 	)
 
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
@@ -221,4 +249,20 @@ func TestBuildTemplateContext_IncludesSpokesAndGitOpsOverrides(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "stage-branch", spokeOverrides["targetRevision"])
 	assert.Equal(t, "clusters/spoke-staging", spokeOverrides["path"])
+}
+
+func TestDiscoverExtraValuesFiles(t *testing.T) {
+	tmpDir := t.TempDir()
+	chartDir := filepath.Join(tmpDir, "hub-1", "helm", "cert-manager")
+	require.NoError(t, os.MkdirAll(chartDir, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values.generated.yaml"), []byte("{}"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "additional-values.yaml"), []byte("{}"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values-z.yaml"), []byte("{}"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values-additional.yaml"), []byte("{}"), 0o600))
+
+	got := discoverExtraValuesFiles(tmpDir, "hub-1")
+	assert.Equal(t, map[string][]string{
+		"cert-manager": {"additional-values.yaml", "values-additional.yaml", "values-z.yaml"},
+	}, got)
+	assert.Empty(t, discoverExtraValuesFiles(tmpDir, "missing-cluster"))
 }

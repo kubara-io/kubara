@@ -169,11 +169,13 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	if err := writeLocalClusterSecretStore(opts, state); err != nil {
 		return err
 	}
-	log.Info().
-		Str("valuesFile", state.ArgocdValuesPath).
-		Msg("Writing local Argo CD overrides")
-	if err := writeLocalArgocdValues(opts, state); err != nil {
-		return err
+	if opts.gitOpsEngine() == config.GitOpsEngineArgoCD {
+		log.Info().
+			Str("valuesFile", state.ArgocdValuesPath).
+			Msg("Writing local Argo CD overrides")
+		if err := writeLocalArgocdValues(opts, state); err != nil {
+			return err
+		}
 	}
 	log.Info().
 		Str("valuesFile", state.CertManagerValuesPath).
@@ -187,6 +189,12 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	}
 	if err := removeLocalFileIfExists(state.OAuth2ProxyValuesPath); err != nil {
 		return err
+	}
+	if opts.gitOpsEngine() == config.GitOpsEngineFlux {
+		log.Info().Msg("Refreshing generated Flux manifests with local override files")
+		if err := regenerateLocalHelmArtifacts(opts); err != nil {
+			return err
+		}
 	}
 
 	opts.WithESCSSPath = state.ClusterSecretStorePath
@@ -463,6 +471,10 @@ func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error
 	opts.ClusterConfig = clusterConfig
 
 	log.Info().Msg("Regenerating local Helm artifacts")
+	return regenerateLocalHelmArtifacts(opts)
+}
+
+func regenerateLocalHelmArtifacts(opts *Options) error {
 	generateOptions := &generatecmd.Options{
 		TemplateType:       render.Helm,
 		DryRun:             false,
@@ -1010,6 +1022,10 @@ clusterIssuer:
     kind: ClusterIssuer
     metadata:
       name: selfsigned-root-issuer
+      annotations:
+        helm.sh/hook: post-install,post-upgrade
+        helm.sh/hook-weight: "10"
+        helm.sh/hook-delete-policy: before-hook-creation
     spec:
       selfSigned: {}
 `

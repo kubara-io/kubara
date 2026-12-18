@@ -184,3 +184,74 @@ func TestCreateHelmRepositorySecret(t *testing.T) {
 		assert.Equal(t, "true", secret.StringData["enableOCI"])
 	})
 }
+
+func TestCreateFluxGitRepositorySecret(t *testing.T) {
+	sm := &SecretManager{}
+
+	tests := []struct {
+		name     string
+		gitops   *config.GitOps
+		creds    *Credentials
+		wantData map[string]string
+	}{
+		{
+			name: "creates HTTPS secret in flux-system",
+			gitops: &config.GitOps{
+				Engine: config.GitOpsEngineFlux,
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{URL: "https://github.com/example/repo.git"},
+					},
+				},
+			},
+			creds: &Credentials{
+				GitUsername: "user",
+				GitPassword: "pat",
+			},
+			wantData: map[string]string{
+				"username": "user",
+				"password": "pat",
+			},
+		},
+		{
+			name: "creates SSH secret with identity key in flux-system",
+			gitops: &config.GitOps{
+				Engine: config.GitOpsEngineFlux,
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{URL: "ssh://git.example.com/org/repo.git"},
+					},
+				},
+			},
+			creds: &Credentials{
+				GitSSHPrivateKey: "ssh-key-data",
+			},
+			wantData: map[string]string{
+				"identity": "ssh-key-data",
+			},
+		},
+		{
+			name: "creates empty secret for public HTTPS repo",
+			gitops: &config.GitOps{
+				Engine: config.GitOpsEngineFlux,
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{URL: "https://github.com/example/public.git"},
+					},
+				},
+			},
+			creds:    &Credentials{},
+			wantData: map[string]string{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			secret := sm.createFluxGitRepositorySecret(tt.gitops, tt.creds)
+			require.NotNil(t, secret)
+			assert.Equal(t, "git-repo-auth", secret.Name)
+			assert.Equal(t, fluxNamespace, secret.Namespace)
+			assert.Equal(t, tt.wantData, secret.StringData)
+		})
+	}
+}
