@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 15
     env:
       # renovate: datasource=github-releases depName=kubara-io/kubara extractVersion=^v(?<version>.*)$
-      KUBARA_VERSION: 0.18.0
+      KUBARA_VERSION: 0.19.0
     steps:
       - name: Select target
         id: target
