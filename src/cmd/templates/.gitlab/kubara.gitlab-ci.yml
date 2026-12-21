@@ -3,7 +3,7 @@
 kubara-generate:
   stage: test
   image:
-    name: ghcr.io/kubara-io/kubara:0.18.0
+    name: ghcr.io/kubara-io/kubara:0.19.0
     entrypoint: ['']
   variables:
     GIT_DEPTH: '0'
