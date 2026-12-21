@@ -25,7 +25,7 @@ jobs:
     steps:
       - name: Create GitHub App token for docs publish
         id: docs-app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.DOCS_PUBLISHER_GITHUB_APP_ID }}
           private-key: ${{ secrets.DOCS_PUBLISHER_GITHUB_APP_PRIVATE_KEY }}
@@ -41,9 +41,9 @@ jobs:
           fetch-tags: true
 
       - name: Install and setup uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.13.10'
+          version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: 'docs/uv.lock'
 
