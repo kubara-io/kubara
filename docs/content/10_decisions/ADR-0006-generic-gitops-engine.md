@@ -100,7 +100,7 @@ hub:
   stage: prod
   dnsName: hub.example.com
   catalogs:
-    - oci://ghcr.io/kubara-io/catalogs/general:2.3.0
+    - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
   services:
     cert-manager:
       status: enabled
@@ -113,7 +113,7 @@ spokes:
     stage: prod
     dnsName: spoke01.example.com
     catalogs:
-      - oci://ghcr.io/kubara-io/catalogs/general:2.3.0
+      - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
     services:
       cert-manager:
         status: enabled
@@ -127,7 +127,7 @@ spokes:
     gitopsOverrides:
       targetRevision: stage-branch
     catalogs:
-      - oci://ghcr.io/kubara-io/catalogs/general:2.3.0
+      - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
     services:
       cert-manager:
         status: enabled
@@ -153,7 +153,7 @@ hub:
   stage: prod
   dnsName: flux-hub.example.com
   catalogs:
-    - oci://ghcr.io/kubara-io/catalogs/general:2.3.0
+    - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
   services:
     cert-manager:
       status: enabled
@@ -163,7 +163,7 @@ spokes:
     stage: dev
     dnsName: spoke01.dev.example.com
     catalogs:
-      - oci://ghcr.io/kubara-io/catalogs/general:2.3.0
+      - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
     services:
       cert-manager:
         status: enabled
@@ -203,7 +203,7 @@ hub:
   stage: prod
   dnsName: hub.example.com
   catalogs:
-    - oci://ghcr.io/kubara-io/catalogs/general:2.3.0
+    - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
   services:
     cert-manager:
       status: enabled
@@ -215,7 +215,7 @@ spokes:
     stage: prod
     dnsName: edge-f1.internal.example.com
     catalogs:
-      - oci://ghcr.io/kubara-io/catalogs/general:2.3.0
+      - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
     services:
       cert-manager:
         status: enabled
