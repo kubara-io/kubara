@@ -39,7 +39,7 @@ kubara-generate:
         mkdir -p /tmp/kubara-home/.kubara
         cp "$HOME/.kubara/credentials.json" /tmp/kubara-home/.kubara/credentials.json
       fi
-    # Kubara v0.18.0 validates project and Argo CD env vars even in CI; supply CI-only placeholders.
+    # kubara v0.18.0 validates project and Argo CD env vars even in CI; supply CI-only placeholders.
     - >-
       env -i PATH="$PATH" HOME="/tmp/kubara-home" LANG=C.UTF-8
       PROJECT_NAME=kubara-ci
@@ -58,7 +58,7 @@ kubara-generate:
         find $existing_dirs -type f \( -name 'set-env-changeme.sh' -o -name 'set-env-changeme.ps1' \) -delete
       fi
     - |
-      # Kubara also persists schema migrations to its source configuration.
+      # kubara also persists schema migrations to its source configuration.
       for path in config.yaml platform-configs platform-components; do
         if [ -e "$path" ] || [ -n "$(git ls-files -- "$path")" ]; then
           git add -A -- "$path"

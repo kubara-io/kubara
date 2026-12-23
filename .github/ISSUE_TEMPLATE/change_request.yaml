@@ -1,6 +1,6 @@
 ---
 name: "☂️ Change proposal"
-description: Propose a substantial change to Kubara's design or behaviour
+description: Propose a substantial change to kubara's design or behaviour
 title: "[RFC]: "
 labels: ["architecture", "triage"]
 assignees: []

@@ -14,7 +14,7 @@ ADR-0002 established declarative `ServiceDefinition` documents and an embedded c
 - Bootstrap, schema generation, validation, and rendering could resolve different catalog inputs
 - Distributing an updated default catalog required a new CLI release
 
-Kubara needs versioned catalogs that can evolve independently from the binary while preserving deterministic generation and strict per-cluster validation.
+kubara needs versioned catalogs that can evolve independently from the binary while preserving deterministic generation and strict per-cluster validation.
 
 This ADR extends ADR-0002. It retains the `ServiceDefinition` contract and replaces only its embedded and single external catalog loading model.
 
@@ -36,7 +36,7 @@ This ADR extends ADR-0002. It retains the `ServiceDefinition` contract and repla
 
 Chosen option: **resolve a bootstrap catalog plus ordered catalogs per cluster**.
 
-Kubara uses:
+kubara uses:
 
 1. A global bootstrap catalog, configured through `bootstrapCatalog` or the versioned default
 2. The target cluster's ordered `catalogs` list
