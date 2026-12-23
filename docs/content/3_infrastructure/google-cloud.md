@@ -1,4 +1,4 @@
-# Kubara on Google Cloud
+# kubara on Google Cloud
 
 If you want to run kubara on a hyperscaler like Google Cloud, there are specific configurations to apply. Here we provide an example that can be conveniently adapted to other major cloud providers.
 
@@ -243,7 +243,7 @@ external-dns:
 ```yaml title="Configure GCP for External Secrets"
 # 1. Create a Google service account
 gcloud iam service-accounts create external-secrets-sa \
-    --display-name="GKE Kubara External Secrets SA"
+    --display-name="GKE kubara External Secrets SA"
   
 # 2. Grant the service account permission to read secrets (Secret Accessor)
 gcloud projects add-iam-policy-binding $(gcloud config get-value project) \
@@ -392,7 +392,7 @@ Please refer to the official velero docs - feel free to contribute if you have s
 
 
 
-## Part 4: Apply the ClusterSecretStore & Bootstrap Kubara
+## Part 4: Apply the ClusterSecretStore & Bootstrap kubara
 
 The `ClusterSecretstore` can be passed directly into the bootstrap process instead of applying via kubectl (just adjust the path/filename in `--with-es-css-file` if it differs):
 

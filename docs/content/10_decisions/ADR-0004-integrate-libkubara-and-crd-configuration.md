@@ -6,7 +6,7 @@
 
 ## Context and Problem Statement
 
-Kubara generates platform manifests and bootstraps GitOps environments across Kubernetes clusters. As features expanded, the configuration and template rendering layers have grown significantly:
+kubara generates platform manifests and bootstraps GitOps environments across Kubernetes clusters. As features expanded, the configuration and template rendering layers have grown significantly:
 
 1. **Unversioned configuration document**: Previous the platform settings lived in an `config.yaml` file without following a proper standard or schema versioning.
 2. **Duplicated validation and defaulting**: Validation logic was scattered across Go struct tags, reflection-based JSON Schema generators (`invopop/jsonschema`, `santhosh-tekuri/jsonschema/v6`) and hand-written Go validation routines in `store.go`. 

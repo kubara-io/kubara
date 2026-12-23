@@ -1,7 +1,7 @@
 # Known Issues
 
 This is a list of known issues and workarounds.
-For a more complete list of open issues for Kubara please take a look at the [Github Issues](https://github.com/kubara-io/kubara/issues) page.
+For a more complete list of open issues for kubara please take a look at the [Github Issues](https://github.com/kubara-io/kubara/issues) page.
 
 
 ## Bootstrap race condition between Argo CD and External-Secrets when using OAuth2 Proxy / SSO
