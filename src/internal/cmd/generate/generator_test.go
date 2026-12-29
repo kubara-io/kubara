@@ -9,6 +9,7 @@ import (
 	"github.com/kubara-io/kubara/internal/config"
 	"github.com/kubara-io/kubara/internal/render"
 	"github.com/kubara-io/kubara/internal/service"
+	"github.com/kubara-io/kubara/internal/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -252,9 +253,11 @@ func TestBuildTemplateContext_IncludesSpokesAndGitOpsOverrides(t *testing.T) {
 }
 
 func TestDiscoverExtraValuesFiles(t *testing.T) {
-	tmpDir := t.TempDir()
+	// Include glob metacharacters in parent directory to verify ReadDir avoids filepath.Glob pitfalls.
+	tmpDir := filepath.Join(t.TempDir(), "work[1]")
 	chartDir := filepath.Join(tmpDir, "hub-1", "helm", "cert-manager")
 	require.NoError(t, os.MkdirAll(chartDir, 0o750))
+	require.NoError(t, os.MkdirAll(filepath.Join(chartDir, "values-dir.yaml"), 0o750))
 	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values.generated.yaml"), []byte("{}"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "additional-values.yaml"), []byte("{}"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values-z.yaml"), []byte("{}"), 0o600))
@@ -265,4 +268,56 @@ func TestDiscoverExtraValuesFiles(t *testing.T) {
 		"cert-manager": {"additional-values.yaml", "values-additional.yaml", "values-z.yaml"},
 	}, got)
 	assert.Empty(t, discoverExtraValuesFiles(tmpDir, "missing-cluster"))
+}
+
+func TestRemoveStaleTemplateFiles(t *testing.T) {
+	tmpDir := t.TempDir()
+	staleFile := filepath.Join(tmpDir, "stale.yaml")
+	keptFile := filepath.Join(tmpDir, "kept.yaml")
+	require.NoError(t, os.WriteFile(staleFile, []byte("old: true\n"), 0o600))
+	require.NoError(t, os.WriteFile(keptFile, []byte("new: true\n"), 0o600))
+
+	// Dry-run must not delete stale files.
+	dryOpts := &Options{DryRun: true}
+	require.NoError(t, dryOpts.removeStaleTemplateFiles([]string{staleFile}))
+	assert.FileExists(t, staleFile)
+
+	// Real run removes stale files and ignores already-missing paths.
+	opts := &Options{DryRun: false}
+	require.NoError(t, opts.removeStaleTemplateFiles([]string{staleFile, filepath.Join(tmpDir, "missing.yaml")}))
+	assert.NoFileExists(t, staleFile)
+	assert.FileExists(t, keptFile)
+}
+
+func TestRun_DeletesStaleFileWhenTemplateRendersEmpty(t *testing.T) {
+	workDir := t.TempDir()
+	bootstrapPath, generalPath, err := testutil.CreateCatalogFixtures(filepath.Join(workDir, "catalogs"))
+	require.NoError(t, err)
+
+	// Add a template that renders content only when gitops.helmRepo.url is configured.
+	optionalTpl := filepath.Join(bootstrapPath, "platform-configs", "helm", "argo-cd", "optional.yaml.tplt")
+	require.NoError(t, os.WriteFile(optionalTpl, []byte("{{- if .gitops.helmRepo.url }}url: {{ .gitops.helmRepo.url }}\n{{- end }}"), 0o600))
+
+	configPath := filepath.Join(workDir, "config.yaml")
+	writeConfig := func(helmRepoBlock string) {
+		cfg := "apiVersion: kubara.io/v1alpha7\nkind: PlatformSetup\nmetadata:\n  name: platform\nspec:\n  bootstrapCatalog: " + bootstrapPath + "\n  gitops:\n    engine: argocd\n    selfManaged: enabled\n    repo:\n      git:\n        configs:\n          url: https://git.example.com/configs.git\n          targetRevision: main\n        components:\n          url: https://git.example.com/components.git\n          targetRevision: main\n" + helmRepoBlock + "  hub:\n    name: hub-1\n    stage: dev\n    dnsName: hub.example.com\n    catalogs:\n      - " + generalPath + "\n    services:\n      cert-manager:\n        status: enabled\n"
+		require.NoError(t, os.WriteFile(configPath, []byte(cfg), 0o600))
+	}
+
+	opts := &Options{
+		TemplateType:       render.Helm,
+		CWD:                workDir,
+		ConfigFilePath:     configPath,
+		PlatformComponents: filepath.Join(workDir, "platform-components"),
+		PlatformConfigs:    filepath.Join(workDir, "platform-configs"),
+	}
+	optionalOut := filepath.Join(workDir, "platform-configs", "hub-1", "helm", "argo-cd", "optional.yaml")
+
+	writeConfig("    helmRepo:\n      url: https://charts.example.com\n")
+	require.NoError(t, opts.Run())
+	assert.FileExists(t, optionalOut)
+
+	writeConfig("")
+	require.NoError(t, opts.Run())
+	assert.NoFileExists(t, optionalOut)
 }

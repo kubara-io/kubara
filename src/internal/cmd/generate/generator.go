@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/kubara-io/kubara/internal/catalog"
@@ -60,17 +59,19 @@ func discoverExtraValuesFiles(platformConfigsDir, clusterName string) map[string
 			continue
 		}
 		chartPath := entry.Name()
-		chartDir := filepath.Join(helmDir, chartPath)
-		var files []string
-
-		if info, err := os.Stat(filepath.Join(chartDir, "additional-values.yaml")); err == nil && !info.IsDir() {
-			files = append(files, "additional-values.yaml")
+		chartEntries, err := os.ReadDir(filepath.Join(helmDir, chartPath))
+		if err != nil {
+			continue
 		}
-		matches, err := filepath.Glob(filepath.Join(chartDir, "values-*.yaml"))
-		if err == nil && len(matches) > 0 {
-			sort.Strings(matches)
-			for _, m := range matches {
-				files = append(files, filepath.Base(m))
+
+		var files []string
+		for _, f := range chartEntries {
+			if f.IsDir() {
+				continue
+			}
+			name := f.Name()
+			if name == "additional-values.yaml" || (strings.HasPrefix(name, "values-") && strings.HasSuffix(name, ".yaml")) {
+				files = append(files, name)
 			}
 		}
 		if len(files) > 0 {
@@ -346,8 +347,23 @@ func buildServiceTemplateFilter(cluster config.Cluster, cat catalog.Catalog, eng
 	}
 }
 
+func (o *Options) removeStaleTemplateFiles(stalePaths []string) error {
+	for _, p := range stalePaths {
+		if o.DryRun {
+			if _, err := os.Stat(p); err == nil {
+				fmt.Println("DRY-RUN DELETE: " + p)
+			}
+			continue
+		}
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove empty template file %q: %w", p, err)
+		}
+	}
+	return nil
+}
+
 // processClusters loads config, validates, and generates template results for all clusters.
-func (o *Options) processClusters() ([]render.TemplateResult, error) {
+func (o *Options) processClusters() ([]render.TemplateResult, []string, error) {
 	catalogOptions := catalog.LoadOptions{
 		CWD:       o.CWD,
 		Catalogs:  o.Catalogs,
@@ -356,13 +372,14 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 
 	cs := config.NewConfigStore(o.CWD, o.ConfigFilePath, catalogOptions)
 	if CnfLoadErr := cs.Load(); CnfLoadErr != nil {
-		return nil, fmt.Errorf("load config: %w", CnfLoadErr)
+		return nil, nil, fmt.Errorf("load config: %w", CnfLoadErr)
 	}
 
 	cnf := cs.GetConfig()
 	var allResults []render.TemplateResult
 	resultIndex := make(map[string]int)
 	resultCluster := make(map[string]string)
+	emptyPaths := make(map[string]struct{})
 
 	type clusterTarget struct {
 		cluster         config.Cluster
@@ -380,11 +397,11 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 	for _, target := range targets {
 		cluster := target.cluster
 		if cluster.Name != filepath.Base(cluster.Name) || cluster.Name == "." || cluster.Name == ".." {
-			return nil, fmt.Errorf("cluster name %q must be a path-safe name", cluster.Name)
+			return nil, nil, fmt.Errorf("cluster name %q must be a path-safe name", cluster.Name)
 		}
 		cat, err := cs.GetCatalogForCluster(cluster)
 		if err != nil {
-			return nil, fmt.Errorf("load catalog for cluster %q: %w", cluster.Name, err)
+			return nil, nil, fmt.Errorf("load catalog for cluster %q: %w", cluster.Name, err)
 		}
 
 		tmplContext, err := buildTemplateContext(cluster, buildContext{
@@ -395,7 +412,7 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 			PlatformConfigs: o.PlatformConfigs,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("build template context for cluster %q: %w", cluster.Name, err)
+			return nil, nil, fmt.Errorf("build template context for cluster %q: %w", cluster.Name, err)
 		}
 
 		provider := ""
@@ -403,13 +420,13 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 		if o.TemplateType == render.Terraform {
 			provider, err = resolveProvider(cluster, true)
 			if err != nil {
-				return nil, fmt.Errorf("resolve provider for cluster %q: %w", cluster.Name, err)
+				return nil, nil, fmt.Errorf("resolve provider for cluster %q: %w", cluster.Name, err)
 			}
 		}
 		if o.TemplateType == render.All {
 			provider, err = resolveProvider(cluster, false)
 			if err != nil {
-				return nil, fmt.Errorf("resolve provider for cluster %q: %w", cluster.Name, err)
+				return nil, nil, fmt.Errorf("resolve provider for cluster %q: %w", cluster.Name, err)
 			}
 		}
 		var engine config.GitOpsEngine
@@ -439,20 +456,22 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 			},
 		)
 		if err != nil {
-			return nil, fmt.Errorf("template files: %w", err)
+			return nil, nil, fmt.Errorf("template files: %w", err)
 		}
 
 		for _, result := range clusterTplResults {
 			if result.Error != nil {
-				return nil, fmt.Errorf("template error: %w", result.Error)
+				return nil, nil, fmt.Errorf("template error: %w", result.Error)
 			}
+			resolvedPath := filepath.Clean(o.resolveOutputPath(result, cluster.Name))
 			if strings.HasSuffix(result.Path, ".tplt") && strings.TrimSpace(result.Content) == "" {
+				emptyPaths[resolvedPath] = struct{}{}
 				continue
 			}
-			result.Path = filepath.Clean(o.resolveOutputPath(result, cluster.Name))
+			result.Path = resolvedPath
 			if index, exists := resultIndex[result.Path]; exists {
 				if allResults[index].Content != result.Content {
-					return nil, fmt.Errorf(
+					return nil, nil, fmt.Errorf(
 						"clusters %q and %q generate conflicting content for %q",
 						resultCluster[result.Path],
 						cluster.Name,
@@ -467,17 +486,29 @@ func (o *Options) processClusters() ([]render.TemplateResult, error) {
 		}
 	}
 
-	return allResults, nil
+	stalePaths := make([]string, 0, len(emptyPaths))
+	for p := range emptyPaths {
+		if _, rendered := resultIndex[p]; !rendered {
+			stalePaths = append(stalePaths, p)
+		}
+	}
+	slices.Sort(stalePaths)
+
+	return allResults, stalePaths, nil
 }
 
 func (o *Options) Run() error {
-	allResults, errProcess := o.processClusters()
+	allResults, stalePaths, errProcess := o.processClusters()
 	if errProcess != nil {
 		return errProcess
 	}
 
 	if errCleanup := o.cleanupOldFiles(); errCleanup != nil {
 		return fmt.Errorf("cleanup old files: %w", errCleanup)
+	}
+
+	if errRemove := o.removeStaleTemplateFiles(stalePaths); errRemove != nil {
+		return fmt.Errorf("remove stale template files: %w", errRemove)
 	}
 
 	if errWriteTpls := o.writeTemplateResults(allResults); errWriteTpls != nil {
