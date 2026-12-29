@@ -301,6 +301,7 @@ func (o *InitOptions) ensureRenovateConfig(cs *config.ConfigStore) error {
 		IgnorePaths: []string{
 			"platform-components/**",
 			"platform-configs/**/helm/**/values.generated.yaml",
+			"platform-configs/**/helm/flux/manifests/**",
 			"platform-configs/**/terraform/infrastructure/terraform.tf",
 			"platform-configs/**/terraform/bootstrap-tfstate-backend/main.tf",
 		},
@@ -355,6 +356,9 @@ const envExampleTemplate = `# ✅ These variables are optional credentials for '
 # ssh mode: private key (inline) or path to private key file
 # GITOPS_SSH_PRIVATE_KEY=""
 # GITOPS_SSH_PRIVATE_KEY_PATH=""
+# Required for Flux with SSH URLs: known_hosts entries (inline or path, e.g. from ssh-keyscan)
+# GITOPS_SSH_KNOWN_HOSTS=""
+# GITOPS_SSH_KNOWN_HOSTS_PATH=""
 
 # github-app mode: GitHub App IDs and private key (inline or path)
 # GITOPS_GITHUB_APP_ID=""
