@@ -18,6 +18,7 @@ type Credentials struct {
 	GitUsername                   string
 	GitPassword                   string
 	GitSSHPrivateKey              string
+	GitSSHKnownHosts              string
 	GitGitHubAppID                string
 	GitGitHubAppInstallationID    string
 	GitGitHubAppPrivateKey        string
@@ -73,6 +74,12 @@ func LoadCredentials(workDir string) (*Credentials, error) {
 	}
 	creds.GitSSHPrivateKey = sshKey
 
+	sshKnownHosts, err := resolveKeyOrPath(workDir, fileVars, "GITOPS_SSH_KNOWN_HOSTS", "", "GITOPS_SSH_KNOWN_HOSTS_PATH")
+	if err != nil {
+		return nil, err
+	}
+	creds.GitSSHKnownHosts = sshKnownHosts
+
 	githubAppKey, err := resolveKeyOrPath(workDir, fileVars, "GITOPS_GITHUB_APP_PRIVATE_KEY", "ARGOCD_GIT_GITHUB_APP_PRIVATE_KEY", "GITOPS_GITHUB_APP_PRIVATE_KEY_PATH")
 	if err != nil {
 		return nil, err
@@ -97,6 +104,9 @@ func (c *Credentials) ValidateForGitOps(gitops *config.GitOps) error {
 	case utils.IsSSHGitURL(trimmedURL):
 		if c.GitSSHPrivateKey == "" {
 			return errors.New("SSH git repository URL requires GITOPS_SSH_PRIVATE_KEY or GITOPS_SSH_PRIVATE_KEY_PATH")
+		}
+		if gitops.Engine == config.GitOpsEngineFlux && c.GitSSHKnownHosts == "" {
+			return errors.New("Flux SSH git repository URL requires GITOPS_SSH_KNOWN_HOSTS or GITOPS_SSH_KNOWN_HOSTS_PATH")
 		}
 	case c.GitSSHPrivateKey != "":
 		if !utils.IsSSHGitURL(trimmedURL) {
@@ -172,7 +182,11 @@ func resolveVar(fileVars map[string]string, canonical string, legacyAliases ...s
 }
 
 func resolveKeyOrPath(workDir string, fileVars map[string]string, inlineCanonical string, inlineLegacy string, pathKey string) (string, error) {
-	inlineVal := resolveVar(fileVars, inlineCanonical, inlineLegacy)
+	var legacyAliases []string
+	if inlineLegacy != "" {
+		legacyAliases = []string{inlineLegacy}
+	}
+	inlineVal := resolveVar(fileVars, inlineCanonical, legacyAliases...)
 	pathVal := resolveVar(fileVars, pathKey)
 
 	if inlineVal != "" && pathVal != "" {

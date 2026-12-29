@@ -512,6 +512,8 @@ After a successful bootstrap run, your platform should be operational.
 
     When adding a **new** custom `values-*.yaml` file under `platform-configs/<cluster>/helm/<service>/`, re-run `kubara generate --helm` once so the generated `kustomization.yaml` and `HelmRelease.spec.valuesFrom` include it (edits to existing files reconcile automatically on `git push`).
 
+    When using an SSH Git repository URL with Flux, also provide trusted host keys via `GITOPS_SSH_KNOWN_HOSTS` or `GITOPS_SSH_KNOWN_HOSTS_PATH` (e.g., from `ssh-keyscan`) so `flux-system/git-repo-auth` includes `known_hosts`.
+
     To enable a Flux UI, set `services.headlamp.status: enabled` in `config.yaml` (includes the `@headlamp-k8s/flux` plugin at `https://flux.<cluster.dnsName>` or via `kubectl port-forward svc/headlamp -n headlamp 4466:80`).
 
 ---

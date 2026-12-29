@@ -214,7 +214,7 @@ func TestCreateFluxGitRepositorySecret(t *testing.T) {
 			},
 		},
 		{
-			name: "creates SSH secret with identity key in flux-system",
+			name: "creates SSH secret with identity and known_hosts keys in flux-system",
 			gitops: &config.GitOps{
 				Engine: config.GitOpsEngineFlux,
 				Repo: config.RepoProto{
@@ -225,9 +225,34 @@ func TestCreateFluxGitRepositorySecret(t *testing.T) {
 			},
 			creds: &Credentials{
 				GitSSHPrivateKey: "ssh-key-data",
+				GitSSHKnownHosts: "git.example.com ssh-ed25519 AAAA",
 			},
 			wantData: map[string]string{
-				"identity": "ssh-key-data",
+				"identity":    "ssh-key-data",
+				"known_hosts": "git.example.com ssh-ed25519 AAAA",
+			},
+		},
+		{
+			name: "creates GitHub App secret in flux-system",
+			gitops: &config.GitOps{
+				Engine: config.GitOpsEngineFlux,
+				Repo: config.RepoProto{
+					Git: &config.RepoType{
+						Configs: config.Repository{URL: "https://github.example.com/org/repo.git"},
+					},
+				},
+			},
+			creds: &Credentials{
+				GitGitHubAppID:                "123",
+				GitGitHubAppInstallationID:    "456",
+				GitGitHubAppPrivateKey:        "pem-key",
+				GitGitHubAppEnterpriseBaseURL: "https://github.example.com/api/v3",
+			},
+			wantData: map[string]string{
+				"githubAppID":             "123",
+				"githubAppInstallationID": "456",
+				"githubAppPrivateKey":     "pem-key",
+				"githubAppBaseURL":        "https://github.example.com/api/v3",
 			},
 		},
 		{
@@ -254,4 +279,39 @@ func TestCreateFluxGitRepositorySecret(t *testing.T) {
 			assert.Equal(t, tt.wantData, secret.StringData)
 		})
 	}
+}
+
+func TestCreateFluxHelmRepositorySecret(t *testing.T) {
+	sm := &SecretManager{}
+
+	t.Run("returns nil when helm repo URL is missing", func(t *testing.T) {
+		assert.Nil(t, sm.createFluxHelmRepositorySecret(&config.GitOps{Engine: config.GitOpsEngineFlux}, &Credentials{}))
+	})
+
+	t.Run("creates empty secret for public helm repo", func(t *testing.T) {
+		gitops := &config.GitOps{
+			Engine:   config.GitOpsEngineFlux,
+			HelmRepo: &config.HelmRepository{URL: "https://charts.example.com"},
+		}
+		secret := sm.createFluxHelmRepositorySecret(gitops, &Credentials{})
+		require.NotNil(t, secret)
+		assert.Equal(t, "helm-charts-repository", secret.Name)
+		assert.Equal(t, fluxNamespace, secret.Namespace)
+		assert.Equal(t, map[string]string{}, secret.StringData)
+	})
+
+	t.Run("creates authenticated secret for private helm repo", func(t *testing.T) {
+		gitops := &config.GitOps{
+			Engine:   config.GitOpsEngineFlux,
+			HelmRepo: &config.HelmRepository{URL: "oci://ghcr.io/example/charts"},
+		}
+		secret := sm.createFluxHelmRepositorySecret(gitops, &Credentials{
+			HelmRepoUsername: "bot",
+			HelmRepoPassword: "secret",
+		})
+		require.NotNil(t, secret)
+		assert.Equal(t, "helm-charts-repository", secret.Name)
+		assert.Equal(t, fluxNamespace, secret.Namespace)
+		assert.Equal(t, map[string]string{"username": "bot", "password": "secret"}, secret.StringData)
+	})
 }

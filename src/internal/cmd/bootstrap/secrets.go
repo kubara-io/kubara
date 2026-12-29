@@ -123,6 +123,9 @@ func (sm *SecretManager) createFluxGitRepositorySecret(gitops *config.GitOps, cr
 			if creds.GitSSHPrivateKey != "" {
 				stringData["identity"] = creds.GitSSHPrivateKey
 			}
+			if creds.GitSSHKnownHosts != "" {
+				stringData["known_hosts"] = creds.GitSSHKnownHosts
+			}
 		case creds.GitGitHubAppID != "":
 			stringData["githubAppID"] = creds.GitGitHubAppID
 			stringData["githubAppInstallationID"] = creds.GitGitHubAppInstallationID
@@ -153,12 +156,17 @@ func (sm *SecretManager) createFluxGitRepositorySecret(gitops *config.GitOps, cr
 }
 
 // createFluxHelmRepositorySecret creates the Flux v2 HelmRepository auth secret in flux-system.
+// For public Helm repositories (no credentials configured), it creates an empty secret so
+// HelmRepository.spec.secretRef remains consistent across public and private setups.
 func (sm *SecretManager) createFluxHelmRepositorySecret(gitops *config.GitOps, creds *Credentials) *corev1.Secret {
 	if gitops == nil || gitops.HelmRepo == nil || strings.TrimSpace(gitops.HelmRepo.URL) == "" {
 		return nil
 	}
-	if creds == nil || (creds.HelmRepoUsername == "" && creds.HelmRepoPassword == "") {
-		return nil
+
+	stringData := map[string]string{}
+	if creds != nil && (creds.HelmRepoUsername != "" || creds.HelmRepoPassword != "") {
+		stringData["username"] = creds.HelmRepoUsername
+		stringData["password"] = creds.HelmRepoPassword
 	}
 
 	return &corev1.Secret{
@@ -170,11 +178,8 @@ func (sm *SecretManager) createFluxHelmRepositorySecret(gitops *config.GitOps, c
 			Name:      "helm-charts-repository",
 			Namespace: fluxNamespace,
 		},
-		Type: corev1.SecretTypeOpaque,
-		StringData: map[string]string{
-			"username": creds.HelmRepoUsername,
-			"password": creds.HelmRepoPassword,
-		},
+		Type:       corev1.SecretTypeOpaque,
+		StringData: stringData,
 	}
 }
 
