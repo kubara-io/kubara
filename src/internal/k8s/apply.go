@@ -125,8 +125,8 @@ func (c *Client) ApplyObject(ctx context.Context, obj *unstructured.Unstructured
 }
 
 // DeleteObjectAndWait deletes the object and waits for foreground propagation to complete.
-func (c *Client) DeleteObjectAndWait(ctx context.Context, obj *unstructured.Unstructured) error {
-	dr, err := c.ResourceInterface(obj)
+func (c *Client) DeleteObjectAndWait(ctx context.Context, obj *unstructured.Unstructured, defaultNamespace string) error {
+	dr, err := c.resourceInterfaceWithDefaultNamespace(obj, defaultNamespace)
 	if err != nil {
 		return fmt.Errorf("get resource interface for %q \"%s/%s\": %w",
 			obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)

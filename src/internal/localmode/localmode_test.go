@@ -45,3 +45,29 @@ func TestApplyClusterProfileResetsGatewayRouting(t *testing.T) {
 	assert.Nil(t, cluster.Services["example"].Networking.Gateway)
 	assert.Equal(t, "value", cluster.Services["example"].Networking.Annotations["example.com/key"])
 }
+
+func TestApplyClusterProfilePreservesEnabledHeadlamp(t *testing.T) {
+	enabledCluster := &config.Cluster{
+		Services: service.Services{
+			"headlamp": {
+				Status: service.StatusEnabled,
+				Networking: &service.Networking{
+					Gateway: &service.GatewayReference{Name: "gw", Namespace: "ns"},
+				},
+			},
+			"oauth2-proxy": {Status: service.StatusEnabled},
+		},
+	}
+	ApplyClusterProfile(enabledCluster, "local.example.test")
+	assert.Equal(t, service.StatusEnabled, enabledCluster.Services["headlamp"].Status)
+	assert.Nil(t, enabledCluster.Services["headlamp"].Networking.Gateway)
+	assert.Equal(t, service.StatusDisabled, enabledCluster.Services["oauth2-proxy"].Status)
+
+	disabledCluster := &config.Cluster{
+		Services: service.Services{
+			"headlamp": {Status: service.StatusDisabled},
+		},
+	}
+	ApplyClusterProfile(disabledCluster, "local.example.test")
+	assert.Equal(t, service.StatusDisabled, disabledCluster.Services["headlamp"].Status)
+}

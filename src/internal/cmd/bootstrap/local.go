@@ -135,7 +135,7 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	log.Info().
 		Str("configFile", opts.ConfigFilePath).
 		Msg("Updating config.yaml for the local evaluation profile")
-	if err := updateLocalClusterConfigAndGenerate(opts, state); err != nil {
+	if err := updateLocalClusterConfig(opts, state); err != nil {
 		return err
 	}
 	log.Info().
@@ -190,11 +190,9 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	if err := removeLocalFileIfExists(state.OAuth2ProxyValuesPath); err != nil {
 		return err
 	}
-	if opts.gitOpsEngine() == config.GitOpsEngineFlux {
-		log.Info().Msg("Refreshing generated Flux manifests with local override files")
-		if err := regenerateLocalHelmArtifacts(opts); err != nil {
-			return err
-		}
+	log.Info().Msg("Regenerating local Helm artifacts")
+	if err := regenerateLocalHelmArtifacts(opts); err != nil {
+		return err
 	}
 
 	opts.WithESCSSPath = state.ClusterSecretStorePath
@@ -450,7 +448,7 @@ func waitForTraefikLoadBalancer(ctx context.Context, client *k8s.Client) (string
 	}
 }
 
-func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error {
+func updateLocalClusterConfig(opts *Options, state *LocalState) error {
 	configStore := config.NewConfigStore(opts.WorkDir, opts.ConfigFilePath, catalog.LoadOptions{
 		Catalogs:  opts.Catalogs,
 		Overwrite: opts.CatalogOverwrite,
@@ -469,9 +467,7 @@ func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error
 		return fmt.Errorf("save config with local profile: %w", err)
 	}
 	opts.ClusterConfig = clusterConfig
-
-	log.Info().Msg("Regenerating local Helm artifacts")
-	return regenerateLocalHelmArtifacts(opts)
+	return nil
 }
 
 func regenerateLocalHelmArtifacts(opts *Options) error {

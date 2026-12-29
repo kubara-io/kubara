@@ -401,7 +401,7 @@ func applyStagedManifest(
 	for _, obj := range objects {
 		hook, ok := helm.ParseHook(obj)
 		if !applyOpts.DryRun && ok && helm.HasHookDeletePolicy(hook, helmRelease.HookBeforeHookCreation) {
-			if err := client.DeleteObjectAndWait(ctx, obj); err != nil {
+			if err := client.DeleteObjectAndWait(ctx, obj, applyOpts.DefaultNamespace); err != nil {
 				return fmt.Errorf("recreate before apply %q \"%s/%s\": %w",
 					obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
 			}
@@ -419,102 +419,54 @@ func applyStagedManifest(
 // bootstrapGitOpsEngine dispatches installation to the configured GitOps engine.
 func bootstrapGitOpsEngine(ctx context.Context, client *k8s.Client, opts *Options, engineChart BootstrapChart) error {
 	if opts.gitOpsEngine() == config.GitOpsEngineFlux {
-		return bootstrapFlux(ctx, client, opts, engineChart)
-	}
-	return bootstrapArgoCD(ctx, client, opts, engineChart)
-}
-
-// bootstrapFlux performs the main Flux v2 installation
-func bootstrapFlux(ctx context.Context, client *k8s.Client, opts *Options, fluxChart BootstrapChart) error {
-	log.Info().Msg("Bootstrapping Flux")
-
-	manifest, err := helm.Template(ctx, helm.TemplateOptions{
-		ReleaseName: fluxChart.Name,
-		ChartPath:   fluxChart.Path,
-		Namespace:   fluxChart.Namespace,
-		ValuesPaths: fluxChart.OverlayValues,
-		APIVersions: []string{prometheusAPIVersion},
-	})
-	if err != nil {
-		return fmt.Errorf("template Flux: %w", err)
+		return applyBootstrapEngineChart(ctx, client, opts, engineChart, engineChart.Name, "kubara-flux-bootstrap", "Flux", nil)
 	}
 
-	plan, err := helm.PlanManifest(manifest)
-	if err != nil {
-		return fmt.Errorf("plan Flux manifest: %w", err)
-	}
-
-	applyOpts := k8s.DefaultApplyOptions()
-	applyOpts.FieldManager = "kubara-flux-bootstrap"
-	applyOpts.ForceConflicts = true
-	applyOpts.DefaultNamespace = fluxChart.Namespace
-
-	if opts.DryRun {
-		log.Info().Msg("DRY RUN: Would apply Flux manifest")
-		return nil
-	}
-
-	stages := []struct {
-		name    string
-		objects []*unstructured.Unstructured
-	}{
-		{name: "pre-install", objects: plan.PreInstall},
-		{name: "main", objects: plan.Main},
-		{name: "post-install", objects: plan.PostInstall},
-	}
-
-	for _, stage := range stages {
-		if len(stage.objects) == 0 {
-			continue
-		}
-		if err := applyStagedManifest(ctx, client, stage.objects, applyOpts); err != nil {
-			return fmt.Errorf("apply %s stage: %w", stage.name, err)
-		}
-	}
-
-	log.Info().Msg("Flux manifest applied successfully")
-	return nil
-}
-
-// bootstrapArgoCD performs the main ArgoCD installation
-func bootstrapArgoCD(ctx context.Context, client *k8s.Client, opts *Options, argoChart BootstrapChart) error {
-	log.Info().Msg("Bootstrapping ArgoCD")
-
-	// Hash the password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(opts.WizardPassword), 12)
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
+	setArgs := []string{
+		fmt.Sprintf("argo-cd.configs.secret.extra.accounts\\.wizard\\.password=%s", string(hashedPassword)),
+	}
+	return applyBootstrapEngineChart(ctx, client, opts, engineChart, engineChart.Namespace, "kubara-argocd-bootstrap", "ArgoCD", setArgs)
+}
 
-	// Template ArgoCD with hashed password
+func applyBootstrapEngineChart(
+	ctx context.Context,
+	client *k8s.Client,
+	opts *Options,
+	chart BootstrapChart,
+	releaseName, fieldManager, label string,
+	setArgs []string,
+) error {
+	log.Info().Msgf("Bootstrapping %s", label)
+
 	manifest, err := helm.Template(ctx, helm.TemplateOptions{
-		ReleaseName: argoChart.Namespace,
-		ChartPath:   argoChart.Path,
-		Namespace:   argoChart.Namespace,
-		ValuesPaths: argoChart.OverlayValues,
+		ReleaseName: releaseName,
+		ChartPath:   chart.Path,
+		Namespace:   chart.Namespace,
+		ValuesPaths: chart.OverlayValues,
 		APIVersions: []string{prometheusAPIVersion},
-		SetArgs: []string{
-			fmt.Sprintf("argo-cd.configs.secret.extra.accounts\\.wizard\\.password=%s", string(hashedPassword)),
-		},
+		SetArgs:     setArgs,
 	})
 	if err != nil {
-		return fmt.Errorf("template ArgoCD: %w", err)
+		return fmt.Errorf("template %s: %w", label, err)
 	}
 
 	plan, err := helm.PlanManifest(manifest)
 	if err != nil {
-		return fmt.Errorf("plan ArgoCD manifest: %w", err)
+		return fmt.Errorf("plan %s manifest: %w", label, err)
 	}
 
-	// Apply ArgoCD manifest
 	applyOpts := k8s.DefaultApplyOptions()
-	applyOpts.FieldManager = "kubara-argocd-bootstrap"
+	applyOpts.FieldManager = fieldManager
 	applyOpts.ForceConflicts = true
-	applyOpts.DefaultNamespace = argoChart.Namespace
+	applyOpts.DefaultNamespace = chart.Namespace
 
 	// TODO: Implement proper DryRun with client
 	if opts.DryRun {
-		log.Info().Msg("DRY RUN: Would apply ArgoCD manifest")
+		log.Info().Msgf("DRY RUN: Would apply %s manifest", label)
 		return nil
 	}
 
@@ -536,7 +488,7 @@ func bootstrapArgoCD(ctx context.Context, client *k8s.Client, opts *Options, arg
 		}
 	}
 
-	log.Info().Msg("ArgoCD manifest applied successfully")
+	log.Info().Msgf("%s manifest applied successfully", label)
 	return nil
 }
 
@@ -657,7 +609,7 @@ Check Flux reconciliation status with:
     kubectl --kubeconfig .local/kind.kubeconfig get gitrepository,kustomization,helmrelease -n flux-system
 
 Useful links (once services are reconciled):
-  - Flux UI: https://flux.%s
+  - Flux UI: https://flux.%s (when headlamp is enabled in config.yaml)
   - Portal:  https://%s
   - Grafana: https://%s/grafana (wizard / %s)
   - OpenBao: https://%s/ui
