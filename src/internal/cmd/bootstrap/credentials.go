@@ -106,7 +106,7 @@ func (c *Credentials) ValidateForGitOps(gitops *config.GitOps) error {
 			return errors.New("SSH git repository URL requires GITOPS_SSH_PRIVATE_KEY or GITOPS_SSH_PRIVATE_KEY_PATH")
 		}
 		if gitops.Engine == config.GitOpsEngineFlux && c.GitSSHKnownHosts == "" {
-			return errors.New("Flux SSH git repository URL requires GITOPS_SSH_KNOWN_HOSTS or GITOPS_SSH_KNOWN_HOSTS_PATH")
+			return errors.New("SSH git repository URL with Flux requires GITOPS_SSH_KNOWN_HOSTS or GITOPS_SSH_KNOWN_HOSTS_PATH")
 		}
 	case c.GitSSHPrivateKey != "":
 		if !utils.IsSSHGitURL(trimmedURL) {
