@@ -54,7 +54,7 @@ In all cases, the GitOps engine belongs to the **hub**. Placing `gitops` inside 
 - **Clear separation**: The `hub` gets a dedicated block and `clusters` gets renamed to `spokes`
 - **Enforces the hub model**: Prevents conflicting engine choices in the same repository.
 - **Simpler spoke entries**: Spoke clusters only list their stage, DNS, catalogs, and enabled services.
-- **Handles overrides easily**: If a spoke needs a different branch, use a the struct `gitopsOverrides` and its subfields (like `targetRevision: staging`).
+- **Handles overrides easily**: If a spoke needs a different branch, use the `gitopsOverrides` struct and its subfields (like `targetRevision: staging`).
 
 #### Per-cluster `clusters[].gitops` (old approach)
 - **Too much repetition.** 20 spoke clusters mean repeating the same repository block 20 times.
@@ -66,16 +66,18 @@ In all cases, the GitOps engine belongs to the **hub**. Placing `gitops` inside 
 ## Target configuration schema (`config.yaml`)
 
 ### Key changes
-- A top-level `gitops:` section holds all GitOps engine settings, repository links, credentials, and extra fleet tools.
-- A top-level `hub:` sections holds all settings for the Hub-cluster as there can always be only a single hub per config file.
-- The `clusters[]` array no longer contains `argocd` blocks nor the `hub` and can therefore be renamed to `spokes[]`
-- Clusters don't specify a type field anymore because they are implicitely derived from their config location.
+- A top-level `gitops:` section (under `spec:` in `PlatformSetup`) holds all GitOps engine settings, repository links, credentials, and extra fleet tools.
+- A top-level `hub:` section holds all settings for the hub cluster, as there can always be only a single hub per config file.
+- The `clusters[]` array no longer contains `argocd` blocks nor the `hub` and can therefore be renamed to `spokes[]`.
+- Clusters don't specify a type field anymore because it is implicitly derived from their config location.
 - Spoke clusters only specify cluster-specific information (stage, DNS, catalogs, enabled services).
 - An optional `gitopsOverrides` struct on a spoke cluster allows for setting gitops options like tracking a different git branch or revision when needed.
 
 ---
 
 ## Configuration examples
+
+> The examples below show the contents of `spec:` inside a `kubara.io/v1alpha7` `PlatformSetup` document (`config.yaml`).
 
 ### 1. Standard hub with spokes (Argo CD push)
 
@@ -234,6 +236,8 @@ spokes:
 - **Cross-repository values layering:** Each cluster renders a `kustomization.yaml` (`configMapGenerator`) consumed by `HelmRelease.spec.valuesFrom`. `kubara generate` discovers existing `additional-values.yaml` and `values-*.yaml` files automatically; after adding a *new* `values-*.yaml` file, run `kubara generate --helm` once.
 - **Namespace ownership & spoke `storageNamespace`:** Hub `HelmRelease`s store Helm release state in `storageNamespace: flux-system` and spoke `HelmRelease`s use `storageNamespace: default` (since passive spokes do not run `flux-system`), with `install.createNamespace: true` to support charts with `pre-install` hooks (e.g., `kyverno`, `velero`).
 - **Spoke credentials:** `cluster-credential-rotator` automatically switches to `--flux-enabled` and projects rotating `<spoke>-kubeconfig` secrets (key `value`) into `flux-system`.
+- **Repository authentication secrets (`flux-system`):** `kubara bootstrap` creates `git-repo-auth` and (when `gitops.helmRepo.url` is configured) `helm-charts-repository` in `flux-system`, creating empty secrets for public HTTPS/Helm repositories so `secretRef` stays consistent across public and private setups. For SSH URLs, `GITOPS_SSH_KNOWN_HOSTS` or `GITOPS_SSH_KNOWN_HOSTS_PATH` is required because Flux `source-controller` enforces SSH host key verification (`known_hosts`).
+- **Bootstrap engine dispatch (MVP scope):** While application manifests and Helm charts stay in the catalog, engine-specific bootstrap plumbing (namespaces `argocd`/`flux-system`, secret formats, controller readiness checks, and completion messages) remains a small explicit dispatch in Go for the two MVP engines. Moving this into catalog metadata (Goal 5) is deferred until a third engine is added.
 - **Flux UI (`Headlamp` instead of `Capacitor`):** In-cluster Capacitor (`ghcr.io/gimlet-io/capacitor`, last release `v0.4.8`) is no longer actively maintained and is incompatible with Flux v2.10 (`v1beta2`/`v2beta1` APIs removed; Capacitor Next pivoted to a local desktop CLI client). Kubara therefore provides CNCF **Headlamp** with the official `@headlamp-k8s/flux` plugin (Apache-2.0) as an independent `general` catalog service in namespace `headlamp` (keeping `flux-system` strictly controller-only).
 
 ---
@@ -242,4 +246,4 @@ spokes:
 
 - **Good.** Top-level `gitops:` matches how kubara works: one control plane on the hub cluster.
 - **Good.** Removes duplicate repository URLs and credentials across spokes.
-- **Good.** Supports multiple engines and is cleanly extendability in the future.
+- **Good.** Supports multiple engines and is cleanly extensible in the future.
