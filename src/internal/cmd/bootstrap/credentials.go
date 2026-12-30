@@ -13,7 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// Credentials holds bootstrap secrets for Argo CD Git/Helm repositories and image registries.
+// Credentials holds bootstrap secrets for GitOps Git/Helm repositories and image registries.
 type Credentials struct {
 	GitUsername                   string
 	GitPassword                   string

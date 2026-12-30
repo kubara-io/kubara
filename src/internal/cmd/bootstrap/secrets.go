@@ -164,7 +164,7 @@ func (sm *SecretManager) createFluxHelmRepositorySecret(gitops *config.GitOps, c
 	}
 
 	stringData := map[string]string{}
-	if creds != nil && (creds.HelmRepoUsername != "" || creds.HelmRepoPassword != "") {
+	if creds != nil && creds.HelmRepoUsername != "" && creds.HelmRepoPassword != "" {
 		stringData["username"] = creds.HelmRepoUsername
 		stringData["password"] = creds.HelmRepoPassword
 	}

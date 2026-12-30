@@ -154,7 +154,7 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	}
 
 	log.Info().Msg("Configuring OpenBao for local external-secrets access")
-	// Intentionally using the ArgoCD Wizard password for grafana as well. For convenience on the local evaluation
+	// Intentionally reusing the generated wizard password for Grafana as well. For convenience on the local evaluation
 	// environment and not requiring the user to fill out yet another variable during bootstrapping.
 	dockerconfigBase64 := ""
 	if opts.Credentials != nil {
@@ -169,7 +169,14 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	if err := writeLocalClusterSecretStore(opts, state); err != nil {
 		return err
 	}
-	if opts.gitOpsEngine() == config.GitOpsEngineArgoCD {
+	if opts.gitOpsEngine() == config.GitOpsEngineFlux {
+		log.Info().
+			Str("valuesFile", state.FluxValuesPath).
+			Msg("Writing local Flux overrides")
+		if err := writeLocalFluxValues(state); err != nil {
+			return err
+		}
+	} else {
 		log.Info().
 			Str("valuesFile", state.ArgocdValuesPath).
 			Msg("Writing local Argo CD overrides")
@@ -180,7 +187,7 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	log.Info().
 		Str("valuesFile", state.CertManagerValuesPath).
 		Msg("Writing local cert-manager overrides")
-	if err := writeLocalCertManagerValues(state); err != nil {
+	if err := writeLocalCertManagerValues(state, opts.gitOpsEngine()); err != nil {
 		return err
 	}
 	log.Info().Msg("Writing local ingress overrides for services without oauth2-proxy")
@@ -213,6 +220,7 @@ func newLocalState(opts *Options) *LocalState {
 		CertManagerValuesPath:  filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "cert-manager", "values-additional.yaml"),
 		OpenBaoValuesPath:      filepath.Join(repoLocalRuntime, "openbao", "values.yaml"),
 		ArgocdValuesPath:       filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "argo-cd", "values-additional.yaml"),
+		FluxValuesPath:         filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "flux", "values-additional.yaml"),
 		HomerValuesPath:        filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "homer-dashboard", "values-additional.yaml"),
 		PrometheusValuesPath:   filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "kube-prometheus-stack", "values-additional.yaml"),
 		KyvernoValuesPath:      filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "kyverno-policy-reporter", "values-additional.yaml"),
@@ -1010,21 +1018,44 @@ argo-cd:
 	return writeLocalFile(state.ArgocdValuesPath, content)
 }
 
-func writeLocalCertManagerValues(state *LocalState) error {
-	content := `letsencrypt: false
+func writeLocalFluxValues(state *LocalState) error {
+	content := fmt.Sprintf(`flux2:
+  sourceController:
+    volumeMounts:
+      - name: host-ca-certificates
+        mountPath: %s
+        readOnly: true
+    volumes:
+      - name: host-ca-certificates
+        hostPath:
+          path: %s
+          type: File
+`, localKindHostCACertPath, localKindHostCACertPath)
+	return writeLocalFile(state.FluxValuesPath, content)
+}
+
+func writeLocalCertManagerValues(state *LocalState, engine config.GitOpsEngine) error {
+	annotations := ""
+	// For Flux, create the local ClusterIssuer as a Helm post-install/post-upgrade hook
+	// so Helm waits for cert-manager-webhook to become ready before validating the CR.
+	if engine == config.GitOpsEngineFlux {
+		annotations = `      annotations:
+        helm.sh/hook: post-install,post-upgrade
+        helm.sh/hook-weight: "10"
+        helm.sh/hook-delete-policy: before-hook-creation
+`
+	}
+
+	content := fmt.Sprintf(`letsencrypt: false
 clusterIssuer:
   customDefinition:
     apiVersion: cert-manager.io/v1
     kind: ClusterIssuer
     metadata:
       name: selfsigned-root-issuer
-      annotations:
-        helm.sh/hook: post-install,post-upgrade
-        helm.sh/hook-weight: "10"
-        helm.sh/hook-delete-policy: before-hook-creation
-    spec:
+%s    spec:
       selfSigned: {}
-`
+`, annotations)
 	return writeLocalFile(state.CertManagerValuesPath, content)
 }
 

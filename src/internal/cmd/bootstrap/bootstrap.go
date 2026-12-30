@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"strings"
 	"time"
 
 	"github.com/kubara-io/kubara/internal/catalog"
 	"github.com/kubara-io/kubara/internal/config"
 	"github.com/kubara-io/kubara/internal/helm"
 	"github.com/kubara-io/kubara/internal/k8s"
+	"github.com/kubara-io/kubara/internal/service"
 	helmRelease "helm.sh/helm/v4/pkg/release/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
@@ -87,6 +88,7 @@ type LocalState struct {
 	CertManagerValuesPath  string
 	OpenBaoValuesPath      string
 	ArgocdValuesPath       string
+	FluxValuesPath         string
 	HomerValuesPath        string
 	PrometheusValuesPath   string
 	KyvernoValuesPath      string
@@ -108,19 +110,8 @@ func generatePassword(length int) (string, error) {
 	return string(b), nil
 }
 
-// Bootstrap orchestrates the complete ArgoCD bootstrap process
+// Bootstrap orchestrates the GitOps hub bootstrap or spoke onboarding process.
 func Bootstrap(ctx context.Context, opts *Options) error {
-	if opts.WizardPassword == "" {
-		if opts.Credentials != nil && opts.Credentials.ArgoCDPassword != "" {
-			opts.WizardPassword = opts.Credentials.ArgoCDPassword
-		} else {
-			pw, err := generatePassword(24)
-			if err != nil {
-				return fmt.Errorf("generate wizard password: %w", err)
-			}
-			opts.WizardPassword = pw
-		}
-	}
 	if opts.Local && opts.DryRun {
 		return fmt.Errorf("--dry-run is not supported together with --local")
 	}
@@ -131,6 +122,17 @@ func Bootstrap(ctx context.Context, opts *Options) error {
 	}
 	if opts.ClusterConfig.Type == config.Spoke {
 		return BootstrapSpoke(ctx, opts)
+	}
+	if opts.WizardPassword == "" && (opts.gitOpsEngine() == config.GitOpsEngineArgoCD || opts.Local) {
+		if opts.Credentials != nil && opts.Credentials.ArgoCDPassword != "" {
+			opts.WizardPassword = opts.Credentials.ArgoCDPassword
+		} else {
+			pw, err := generatePassword(24)
+			if err != nil {
+				return fmt.Errorf("generate wizard password: %w", err)
+			}
+			opts.WizardPassword = pw
+		}
 	}
 	if opts.Local {
 		if err := prepareLocalBootstrap(ctx, opts); err != nil {
@@ -257,10 +259,18 @@ func overlayValuesForChart(opts *Options, chartPath string) []string {
 	chartOverlayPath := filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", chartPath)
 	valuesPaths := []string{filepath.Join(chartOverlayPath, "values.generated.yaml")}
 
-	extraValues, err := filepath.Glob(filepath.Join(chartOverlayPath, "values-*.yaml"))
-	if err == nil {
-		sort.Strings(extraValues)
-		valuesPaths = append(valuesPaths, extraValues...)
+	entries, err := os.ReadDir(chartOverlayPath)
+	if err != nil {
+		return valuesPaths
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.HasPrefix(name, "values-") && strings.HasSuffix(name, ".yaml") {
+			valuesPaths = append(valuesPaths, filepath.Join(chartOverlayPath, name))
+		}
 	}
 	return valuesPaths
 }
@@ -296,6 +306,7 @@ type ChartDependency struct {
 func addHelmRepositories(ctx context.Context, charts []BootstrapChart) error {
 	log.Info().Msg("Adding helm repositories")
 
+	addedRepos := 0
 	for _, chart := range charts {
 		if chart.Enabled {
 			chartPath := filepath.Join(chart.Path, "Chart.yaml")
@@ -311,14 +322,22 @@ func addHelmRepositories(ctx context.Context, charts []BootstrapChart) error {
 			}
 
 			for _, dependency := range chartSpec.Dependencies {
+				if !helm.IsHTTPRepositoryURL(dependency.Repository) {
+					continue
+				}
 				repo := helm.RepoOptions{Name: dependency.Name, URL: dependency.Repository}
 				if err := helm.AddRepository(ctx, repo); err != nil {
 					return fmt.Errorf("add helm repository %q: %w", repo.Name, err)
 				}
+				addedRepos++
 
 				log.Info().Msgf("Added helm repository: %q", dependency.Name)
 			}
 		}
+	}
+
+	if addedRepos == 0 {
+		return nil
 	}
 
 	// Refresh the global repository index too. Per-alias updates can leave the
@@ -402,14 +421,12 @@ func applyStagedManifest(
 		hook, ok := helm.ParseHook(obj)
 		if !applyOpts.DryRun && ok && helm.HasHookDeletePolicy(hook, helmRelease.HookBeforeHookCreation) {
 			if err := client.DeleteObjectAndWait(ctx, obj, applyOpts.DefaultNamespace); err != nil {
-				return fmt.Errorf("recreate before apply %q \"%s/%s\": %w",
-					obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
+				return fmt.Errorf("recreate hook before apply: %w", err)
 			}
 		}
 
 		if err := client.ApplyObject(ctx, obj, applyOpts); err != nil {
-			return fmt.Errorf("apply %q \"%s/%s\": %w",
-				obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
+			return err
 		}
 	}
 
@@ -562,11 +579,12 @@ func applySecrets(ctx context.Context, client *k8s.Client, opts *Options) error 
 
 // CompletionLogConfig contains the data needed to render the bootstrap completion output.
 type CompletionLogConfig struct {
-	Engine         config.GitOpsEngine
-	WizardPassword string
-	ClusterDNSName string
-	Local          bool
-	OpenBaoHost    string
+	Engine          config.GitOpsEngine
+	WizardPassword  string
+	ClusterDNSName  string
+	Local           bool
+	OpenBaoHost     string
+	HeadlampEnabled bool
 }
 
 // printCompletionMessage prints the completion message with access instructions
@@ -579,6 +597,9 @@ func printCompletionMessage(opts *Options) {
 		}
 		if opts.ClusterConfig != nil {
 			cfg.ClusterDNSName = opts.ClusterConfig.DNSName
+			if headlamp, ok := opts.ClusterConfig.Services["headlamp"]; ok && headlamp.Status == service.StatusEnabled {
+				cfg.HeadlampEnabled = true
+			}
 		}
 		cfg.WizardPassword = opts.WizardPassword
 		cfg.Local = opts.Local
@@ -593,44 +614,71 @@ func completionIngressHost(config CompletionLogConfig) string {
 	return config.ClusterDNSName
 }
 
+const fluxHeadlampDisabledTip = "Tip: Flux has no built-in UI. Set `services.headlamp.status: enabled` in config.yaml (and re-run `kubara generate --helm`) to deploy Headlamp with the Flux plugin."
+
 // CreateCompletionMessage returns the formatted completion message.
 func CreateCompletionMessage(cfg CompletionLogConfig) string {
 	if cfg.Engine == config.GitOpsEngineFlux {
 		if cfg.Local {
+			fluxUILink := ""
+			headlampSection := fluxHeadlampDisabledTip
+			if cfg.HeadlampEnabled {
+				fluxUILink = fmt.Sprintf("  - Flux UI: https://flux.%s\n", cfg.ClusterDNSName)
+				headlampSection = `You can otherwise access Headlamp via:
+    kubectl --kubeconfig .local/kind.kubeconfig port-forward svc/headlamp -n headlamp 4466:80
+    then open http://localhost:4466 in your browser
+
+Create a Headlamp login token:
+  Read-only (browse resources & Flux status):
+    kubectl --kubeconfig .local/kind.kubeconfig -n headlamp create token headlamp-viewer
+  Flux admin (adds Sync/Suspend/Resume; grants patch on Flux CRDs):
+    kubectl --kubeconfig .local/kind.kubeconfig -n headlamp create token headlamp-admin`
+			}
+
 			return fmt.Sprintf(`
 🎉 Local kubara Flux bootstrap complete!
 
 📝 Next steps:
 1. Commit and push all repository contents generated by kubara.
 2. Ensure the Git repository is reachable by Flux.
-   If you did not provide GITOPS_USERNAME/GITOPS_PASSWORD or GITOPS_SSH_PRIVATE_KEY_PATH, ensure the Git repository is public so Flux can pull it.
+   If you did not configure Git credentials (HTTPS, SSH, or GitHub App), ensure the Git repository is public so Flux can pull it.
 
 Check Flux reconciliation status with:
     kubectl --kubeconfig .local/kind.kubeconfig get gitrepository,kustomization,helmrelease -n flux-system
 
 Useful links (once services are reconciled):
-  - Flux UI: https://flux.%s (when headlamp is enabled in config.yaml)
-  - Portal:  https://%s
+%s  - Portal:  https://%s
   - Grafana: https://%s/grafana (wizard / %s)
   - OpenBao: https://%s/ui
 
-You can otherwise access Headlamp (when enabled in config.yaml) via:
-    kubectl --kubeconfig .local/kind.kubeconfig port-forward svc/headlamp -n headlamp 4466:80
-    then open http://localhost:4466 in your browser
-
-Create a Headlamp login token with:
-    kubectl --kubeconfig .local/kind.kubeconfig -n headlamp create token headlamp
+%s
 
 Retrieve the generated local OpenBao root token with:
     kubectl --kubeconfig .local/kind.kubeconfig -n openbao exec openbao-0 -c openbao -- \
       sh -c "tr -d '\n\r' < /openbao/data/local-bootstrap/init.json | sed -n 's/.*\"root_token\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p'"
 
-`, cfg.ClusterDNSName, cfg.ClusterDNSName, cfg.ClusterDNSName, cfg.WizardPassword, cfg.OpenBaoHost)
+`, fluxUILink, cfg.ClusterDNSName, cfg.ClusterDNSName, cfg.WizardPassword, cfg.OpenBaoHost, headlampSection)
 		}
 
-		fluxURLHint := ""
-		if cfg.ClusterDNSName != "" {
-			fluxURLHint = fmt.Sprintf(" or open: https://flux.%s (if headlamp & ingress are enabled)", cfg.ClusterDNSName)
+		headlampSection := fluxHeadlampDisabledTip
+		if cfg.HeadlampEnabled {
+			fluxURLHint := ""
+			if cfg.ClusterDNSName != "" {
+				fluxURLHint = fmt.Sprintf(" or open: https://flux.%s (if ingress is enabled)", cfg.ClusterDNSName)
+			}
+			headlampSection = fmt.Sprintf(`Access the Flux UI (Headlamp) via:
+
+    kubectl port-forward svc/headlamp -n headlamp 4466:80 --kubeconfig ...
+
+Then open: http://localhost:4466%s
+
+Create a Headlamp login token:
+
+  Read-only (browse resources & Flux status):
+    kubectl -n headlamp create token headlamp-viewer --kubeconfig ...
+
+  Flux admin (adds Sync/Suspend/Resume; grants patch on Flux CRDs):
+    kubectl -n headlamp create token headlamp-admin --kubeconfig ...`, fluxURLHint)
 		}
 		return fmt.Sprintf(`
 🎉 Flux bootstrap complete!
@@ -641,20 +689,12 @@ Check reconciliation status with:
 
     kubectl get gitrepository,kustomization,helmrelease -n flux-system
 
-Access the Flux UI (Headlamp, when enabled in config.yaml) via:
-
-    kubectl port-forward svc/headlamp -n headlamp 4466:80 --kubeconfig ...
-
-Then open: http://localhost:4466%s
-
-Create a Headlamp login token with:
-
-    kubectl -n headlamp create token headlamp --kubeconfig ...
+%s
 
 📝 Next steps:
 1. Ensure all generated files are committed and pushed to your Git repository
 2. Monitor HelmRelease reconciliation in namespace flux-system
-3. Set up monitoring and logging as needed`, fluxURLHint)
+3. Set up monitoring and logging as needed`, headlampSection)
 	}
 
 	if cfg.Local {

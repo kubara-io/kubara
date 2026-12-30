@@ -69,29 +69,81 @@ func TestLocalCompletionMessageUsesWizardLoginOnly(t *testing.T) {
 }
 
 func TestFluxCompletionMessage(t *testing.T) {
-	actual := CreateCompletionMessage(CompletionLogConfig{
-		Engine: config.GitOpsEngineFlux,
+	t.Run("with headlamp disabled shows tip instead of headlamp commands", func(t *testing.T) {
+		actual := CreateCompletionMessage(CompletionLogConfig{
+			Engine:          config.GitOpsEngineFlux,
+			ClusterDNSName:  "hub.example.com",
+			HeadlampEnabled: false,
+		})
+
+		assert.Contains(t, actual, "Flux bootstrap complete!")
+		assert.Contains(t, actual, "flux-system")
+		assert.Contains(t, actual, "Tip: Flux has no built-in UI. Set `services.headlamp.status: enabled` in config.yaml (and re-run `kubara generate --helm`) to deploy Headlamp with the Flux plugin.")
+		assert.NotContains(t, actual, "headlamp-viewer")
+		assert.NotContains(t, actual, "headlamp-admin")
+		assert.NotContains(t, actual, "port-forward svc/headlamp")
+		assert.NotContains(t, actual, "Argo CD")
 	})
 
-	assert.Contains(t, actual, "Flux bootstrap complete!")
-	assert.Contains(t, actual, "flux-system")
-	assert.NotContains(t, actual, "Argo CD")
+	t.Run("with headlamp enabled shows UI and token commands", func(t *testing.T) {
+		actual := CreateCompletionMessage(CompletionLogConfig{
+			Engine:          config.GitOpsEngineFlux,
+			ClusterDNSName:  "hub.example.com",
+			HeadlampEnabled: true,
+		})
+
+		assert.Contains(t, actual, "Flux bootstrap complete!")
+		assert.Contains(t, actual, "flux-system")
+		assert.Contains(t, actual, "https://flux.hub.example.com")
+		assert.Contains(t, actual, "headlamp-viewer")
+		assert.Contains(t, actual, "headlamp-admin")
+		assert.NotContains(t, actual, "Tip: Flux has no built-in UI.")
+		assert.NotContains(t, actual, "Argo CD")
+	})
 }
 
 func TestLocalFluxCompletionMessage(t *testing.T) {
-	actual := CreateCompletionMessage(CompletionLogConfig{
-		Engine:         config.GitOpsEngineFlux,
-		Local:          true,
-		ClusterDNSName: "127.0.0.1.traefik.me",
-		WizardPassword: "magic",
-		OpenBaoHost:    "openbao.127.0.0.1.traefik.me",
+	t.Run("with headlamp disabled omits Flux UI link and shows tip", func(t *testing.T) {
+		actual := CreateCompletionMessage(CompletionLogConfig{
+			Engine:          config.GitOpsEngineFlux,
+			Local:           true,
+			ClusterDNSName:  "127.0.0.1.traefik.me",
+			WizardPassword:  "magic",
+			OpenBaoHost:     "openbao.127.0.0.1.traefik.me",
+			HeadlampEnabled: false,
+		})
+
+		assert.Contains(t, actual, "Local kubara Flux bootstrap complete!")
+		assert.Contains(t, actual, "flux-system")
+		assert.Contains(t, actual, "wizard / magic")
+		assert.Contains(t, actual, "https://openbao.127.0.0.1.traefik.me/ui")
+		assert.Contains(t, actual, "Tip: Flux has no built-in UI. Set `services.headlamp.status: enabled` in config.yaml (and re-run `kubara generate --helm`) to deploy Headlamp with the Flux plugin.")
+		assert.NotContains(t, actual, "https://flux.127.0.0.1.traefik.me")
+		assert.NotContains(t, actual, "headlamp-viewer")
+		assert.NotContains(t, actual, "headlamp-admin")
+		assert.NotContains(t, actual, "argocd-server")
 	})
 
-	assert.Contains(t, actual, "Local kubara Flux bootstrap complete!")
-	assert.Contains(t, actual, "flux-system")
-	assert.Contains(t, actual, "wizard / magic")
-	assert.Contains(t, actual, "https://openbao.127.0.0.1.traefik.me/ui")
-	assert.NotContains(t, actual, "argocd-server")
+	t.Run("with headlamp enabled shows Flux UI link and token commands", func(t *testing.T) {
+		actual := CreateCompletionMessage(CompletionLogConfig{
+			Engine:          config.GitOpsEngineFlux,
+			Local:           true,
+			ClusterDNSName:  "127.0.0.1.traefik.me",
+			WizardPassword:  "magic",
+			OpenBaoHost:     "openbao.127.0.0.1.traefik.me",
+			HeadlampEnabled: true,
+		})
+
+		assert.Contains(t, actual, "Local kubara Flux bootstrap complete!")
+		assert.Contains(t, actual, "flux-system")
+		assert.Contains(t, actual, "wizard / magic")
+		assert.Contains(t, actual, "https://flux.127.0.0.1.traefik.me")
+		assert.Contains(t, actual, "headlamp-viewer")
+		assert.Contains(t, actual, "headlamp-admin")
+		assert.Contains(t, actual, "https://openbao.127.0.0.1.traefik.me/ui")
+		assert.NotContains(t, actual, "Tip: Flux has no built-in UI.")
+		assert.NotContains(t, actual, "argocd-server")
+	})
 }
 
 func TestBuildLocalTraefikBootstrapServiceMatchesHelmOwnershipMetadata(t *testing.T) {
@@ -121,9 +173,12 @@ func TestOverlayValuesForChartIncludesGeneratedValuesYaml(t *testing.T) {
 }
 
 func TestOverlayValuesForChartIncludesExtraValuesFilesInLexicalOrder(t *testing.T) {
-	tempDir := t.TempDir()
+	// Include glob metacharacters in parent directory to verify ReadDir avoids filepath.Glob pitfalls.
+	tempDir := filepath.Join(t.TempDir(), "work[1]")
 	chartDir := filepath.Join(tempDir, "test-cluster", "helm", "argo-cd")
 	require.NoError(t, os.MkdirAll(chartDir, 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(chartDir, "values-dir.yaml"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "additional-values.yaml"), []byte("legacy: true\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values-z.yaml"), []byte("z: true\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values-additional.yaml"), []byte("argo-cd: {}\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "values-a.yaml"), []byte("a: true\n"), 0o644))
@@ -141,6 +196,60 @@ func TestOverlayValuesForChartIncludesExtraValuesFilesInLexicalOrder(t *testing.
 		filepath.Join(chartDir, "values-additional.yaml"),
 		filepath.Join(chartDir, "values-z.yaml"),
 	}, valuesPaths)
+}
+
+func TestWriteLocalCertManagerValues(t *testing.T) {
+	t.Run("argocd omits helm hook annotations", func(t *testing.T) {
+		valuesPath := filepath.Join(t.TempDir(), "values-additional.yaml")
+		require.NoError(t, writeLocalCertManagerValues(&LocalState{CertManagerValuesPath: valuesPath}, config.GitOpsEngineArgoCD))
+		content, err := os.ReadFile(valuesPath)
+		require.NoError(t, err)
+		assert.Contains(t, string(content), "name: selfsigned-root-issuer")
+		assert.NotContains(t, string(content), "helm.sh/hook")
+	})
+
+	t.Run("flux includes helm hook annotations for webhook readiness", func(t *testing.T) {
+		valuesPath := filepath.Join(t.TempDir(), "values-additional.yaml")
+		require.NoError(t, writeLocalCertManagerValues(&LocalState{CertManagerValuesPath: valuesPath}, config.GitOpsEngineFlux))
+		content, err := os.ReadFile(valuesPath)
+		require.NoError(t, err)
+		assert.Contains(t, string(content), "name: selfsigned-root-issuer")
+		assert.Contains(t, string(content), "helm.sh/hook: post-install,post-upgrade")
+	})
+}
+
+func TestWriteLocalFluxValuesMountsHostCACertificates(t *testing.T) {
+	valuesPath := filepath.Join(t.TempDir(), "values-additional.yaml")
+	require.NoError(t, writeLocalFluxValues(&LocalState{FluxValuesPath: valuesPath}))
+
+	content, err := os.ReadFile(valuesPath)
+	require.NoError(t, err)
+	assert.Contains(t, string(content), "flux2:")
+	assert.Contains(t, string(content), "sourceController:")
+	assert.Contains(t, string(content), "mountPath: "+localKindHostCACertPath)
+	assert.Contains(t, string(content), "path: "+localKindHostCACertPath)
+}
+
+func TestAddHelmRepositories_SkipsOCIAndEmptyDependencies(t *testing.T) {
+	// Empty PATH guarantees any attempt to invoke `helm repo add` or `helm repo update` fails.
+	t.Setenv("PATH", t.TempDir())
+
+	chartDir := filepath.Join(t.TempDir(), "flux")
+	require.NoError(t, os.MkdirAll(chartDir, 0o750))
+	chartYAML := `apiVersion: v2
+name: flux
+version: 0.1.0
+dependencies:
+  - name: flux2
+    version: "2.20.0"
+    repository: oci://ghcr.io/fluxcd-community/charts
+`
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "Chart.yaml"), []byte(chartYAML), 0o600))
+
+	err := addHelmRepositories(context.Background(), []BootstrapChart{
+		{Name: "flux", Path: chartDir, Enabled: true},
+	})
+	require.NoError(t, err)
 }
 
 func TestLocalOpenBaoExecArgsPreservesSecretValues(t *testing.T) {
