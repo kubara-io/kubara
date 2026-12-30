@@ -350,14 +350,14 @@ const (
 
 // ClusterSecrets contains settings for spoke cluster credential provisioning.
 type ClusterSecrets struct {
-	// The provider used for provisioning spoke cluster credentials into Argo CD.
+	// The provider used for provisioning spoke cluster credentials into the GitOps engine.
 	// +kubebuilder:default=auto-rotator
 	// +kubebuilder:validation:Enum=auto-rotator;external-secrets
 	// +required
 	Provider ClusterSecretsProvider `json:"provider,omitempty"`
 }
 
-// RepoProto configures repository protocol sources and authentication for Argo CD.
+// RepoProto configures repository protocol sources and authentication for the GitOps engine.
 // +kubebuilder:validation:XValidation:rule="has(self.git) != has(self.oci)",message="exactly one of git or oci must be configured"
 type RepoProto struct {
 	// AuthMode specifies the authentication mechanism used for Git operations.

@@ -41,7 +41,7 @@ type buildContext struct {
 }
 
 // discoverExtraValuesFiles scans platform-configs/<cluster>/helm/<chartPath>/ for user-managed
-// override files (additional-values.yaml and values-*.yaml) and returns them keyed by chartPath.
+// override files (values-*.yaml) and returns them keyed by chartPath.
 func discoverExtraValuesFiles(platformConfigsDir, clusterName string) map[string][]string {
 	result := map[string][]string{}
 	if platformConfigsDir == "" || clusterName == "" {
@@ -70,7 +70,7 @@ func discoverExtraValuesFiles(platformConfigsDir, clusterName string) map[string
 				continue
 			}
 			name := f.Name()
-			if name == "additional-values.yaml" || (strings.HasPrefix(name, "values-") && strings.HasSuffix(name, ".yaml")) {
+			if strings.HasPrefix(name, "values-") && strings.HasSuffix(name, ".yaml") {
 				files = append(files, name)
 			}
 		}
@@ -121,7 +121,7 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 	}
 	if cluster.Type != config.Spoke {
 		if bctx.GitOps == nil {
-			return nil, fmt.Errorf("convert Argo CD config for cluster %q to map", cluster.Name)
+			return nil, fmt.Errorf("hub cluster %q requires top-level spec.gitops configuration (e.g. engine: argocd or flux)", cluster.Name)
 		}
 		// Synthesize cluster.argocd in the template context for backwards compatibility with older catalogs.
 		legacyArgoCD := &config.ArgoCD{
@@ -132,7 +132,7 @@ func buildTemplateContext(cluster config.Cluster, bctx buildContext) (map[string
 		}
 		argocd, err := toJSONMap(legacyArgoCD)
 		if err != nil {
-			return nil, fmt.Errorf("convert Argo CD config for cluster %q to map: %w", cluster.Name, err)
+			return nil, fmt.Errorf("convert legacy cluster.argocd template context for cluster %q: %w", cluster.Name, err)
 		}
 		if _, configured := argocd["helmRepo"]; !configured {
 			argocd["helmRepo"] = map[string]any{"url": ""}
@@ -317,11 +317,11 @@ func serviceNameFromTemplatePath(chartPathServiceIndex map[string]string, path s
 	}
 }
 
-func buildServiceTemplateFilter(cluster config.Cluster, cat catalog.Catalog, engine config.GitOpsEngine) render.TemplatePathPredicate {
+func buildServiceTemplateFilter(cluster config.Cluster, cat catalog.Catalog, engine config.GitOpsEngine) (render.TemplatePathPredicate, error) {
 	chartPathServiceIndex := buildChartPathServiceIndex(cat)
 	activeEngineService, err := catalog.BootstrapServiceForEngine(string(engine))
 	if err != nil {
-		activeEngineService = catalog.BootstrapServiceArgoCD
+		return nil, err
 	}
 
 	return func(path string) bool {
@@ -344,7 +344,7 @@ func buildServiceTemplateFilter(cluster config.Cluster, cat catalog.Catalog, eng
 
 		svc, ok := cluster.Services[serviceName]
 		return ok && svc.Status == service.StatusEnabled
-	}
+	}, nil
 }
 
 func (o *Options) removeStaleTemplateFiles(stalePaths []string) error {
@@ -429,11 +429,27 @@ func (o *Options) processClusters() ([]render.TemplateResult, []string, error) {
 				return nil, nil, fmt.Errorf("resolve provider for cluster %q: %w", cluster.Name, err)
 			}
 		}
-		var engine config.GitOpsEngine
-		if cnf.GitOps != nil {
+		engine := config.GitOpsEngineArgoCD
+		if cnf.GitOps != nil && cnf.GitOps.Engine != "" {
 			engine = cnf.GitOps.Engine
 		}
-		pathPredicate := buildServiceTemplateFilter(cluster, cat, engine)
+		if cluster.Type == config.Hub && o.TemplateType != render.Terraform {
+			activeEngineService, err := catalog.BootstrapServiceForEngine(string(engine))
+			if err != nil {
+				return nil, nil, err
+			}
+			if _, exists := cat.Services[activeEngineService]; !exists {
+				return nil, nil, fmt.Errorf(
+					"bootstrap service %q for GitOps engine %q is missing from catalog; update spec.bootstrapCatalog",
+					activeEngineService,
+					engine,
+				)
+			}
+		}
+		pathPredicate, err := buildServiceTemplateFilter(cluster, cat, engine)
+		if err != nil {
+			return nil, nil, err
+		}
 		if o.TemplateType == render.All && provider == "" {
 			enabledPath := pathPredicate
 			pathPredicate = func(path string) bool {

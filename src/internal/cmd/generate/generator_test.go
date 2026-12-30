@@ -16,7 +16,7 @@ import (
 )
 
 func TestBuildEnabledServiceTemplatePathPredicate_SkipsDisabledConfigsService(t *testing.T) {
-	predicate := buildServiceTemplateFilter(
+	predicate, err := buildServiceTemplateFilter(
 		config.Cluster{
 			Services: service.Services{
 				"loki": {Status: service.StatusDisabled},
@@ -33,12 +33,13 @@ func TestBuildEnabledServiceTemplatePathPredicate_SkipsDisabledConfigsService(t 
 		},
 		config.GitOpsEngineArgoCD,
 	)
+	require.NoError(t, err)
 
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "loki", "values.generated.yaml.tplt")))
 }
 
 func TestBuildEnabledServiceTemplatePathPredicate_AlwaysIncludesBootstrapServiceTemplates(t *testing.T) {
-	predicate := buildServiceTemplateFilter(
+	predicate, err := buildServiceTemplateFilter(
 		config.Cluster{},
 		catalog.Catalog{
 			Services: map[string]catalog.ServiceDefinition{
@@ -56,6 +57,7 @@ func TestBuildEnabledServiceTemplatePathPredicate_AlwaysIncludesBootstrapService
 		},
 		config.GitOpsEngineArgoCD,
 	)
+	require.NoError(t, err)
 
 	assert.True(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "flux", "values.generated.yaml.tplt")))
@@ -72,11 +74,18 @@ func TestBuildEnabledServiceTemplatePathPredicate_SelectsActiveGitOpsEngine(t *t
 		},
 	}
 
-	predicate := buildServiceTemplateFilter(config.Cluster{}, cat, config.GitOpsEngineFlux)
+	predicate, err := buildServiceTemplateFilter(config.Cluster{}, cat, config.GitOpsEngineFlux)
+	require.NoError(t, err)
 
 	assert.True(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "flux", "values.generated.yaml.tplt")))
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
 	assert.True(t, predicate(filepath.Join(render.DefaultPlatformComponentsPath, render.Helm.String(), "bootstrap-crds", "Chart.yaml")))
+}
+
+func TestBuildServiceTemplateFilter_ReturnsErrorForUnsupportedEngine(t *testing.T) {
+	_, err := buildServiceTemplateFilter(config.Cluster{}, catalog.Catalog{}, config.GitOpsEngine("unknown"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `unsupported GitOps engine "unknown"`)
 }
 
 func TestBuildTemplateContext_IncludesEmptyHelmRepoWhenUnconfigured(t *testing.T) {
@@ -110,8 +119,21 @@ func TestBuildTemplateContext_SucceedsForSpokeWithoutArgoCD(t *testing.T) {
 	assert.Nil(t, cluster["argocd"])
 }
 
+func TestBuildTemplateContext_HubWithoutGitOpsReturnsHelpfulError(t *testing.T) {
+	_, err := buildTemplateContext(config.Cluster{
+		Name: "hub-1",
+		Type: config.Hub,
+	}, buildContext{})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "hub-1")
+	assert.Contains(t, err.Error(), "spec.gitops")
+	assert.Contains(t, err.Error(), "argocd")
+	assert.Contains(t, err.Error(), "flux")
+}
+
 func TestBuildEnabledServiceTemplatePathPredicate_SkipsHubOnlyBootstrapServiceForSpoke(t *testing.T) {
-	predicate := buildServiceTemplateFilter(
+	predicate, err := buildServiceTemplateFilter(
 		config.Cluster{
 			Type: config.Spoke,
 		},
@@ -133,6 +155,7 @@ func TestBuildEnabledServiceTemplatePathPredicate_SkipsHubOnlyBootstrapServiceFo
 		},
 		config.GitOpsEngineArgoCD,
 	)
+	require.NoError(t, err)
 
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "argo-cd", "values.generated.yaml.tplt")))
 	assert.False(t, predicate(filepath.Join(render.DefaultPlatformConfigsPath, render.Helm.String(), "cluster-credential-rotator", "values.generated.yaml.tplt")))
@@ -265,9 +288,42 @@ func TestDiscoverExtraValuesFiles(t *testing.T) {
 
 	got := discoverExtraValuesFiles(tmpDir, "hub-1")
 	assert.Equal(t, map[string][]string{
-		"cert-manager": {"additional-values.yaml", "values-additional.yaml", "values-z.yaml"},
+		"cert-manager": {"values-additional.yaml", "values-z.yaml"},
 	}, got)
 	assert.Empty(t, discoverExtraValuesFiles(tmpDir, "missing-cluster"))
+}
+
+func TestRun_FailsWhenActiveGitOpsEngineMissingFromBootstrapCatalog(t *testing.T) {
+	workDir := t.TempDir()
+	bootstrapPath, generalPath, err := testutil.CreateCatalogFixtures(filepath.Join(workDir, "catalogs"))
+	require.NoError(t, err)
+
+	// Fixture bootstrap catalog contains argo-cd and bootstrap-crds, but no flux service.
+	configPath := filepath.Join(workDir, "config.yaml")
+	cfg := "apiVersion: kubara.io/v1alpha7\nkind: PlatformSetup\nmetadata:\n  name: platform\nspec:\n  bootstrapCatalog: " + bootstrapPath + "\n  gitops:\n    engine: flux\n    selfManaged: enabled\n    repo:\n      git:\n        configs:\n          url: https://git.example.com/configs.git\n          targetRevision: main\n        components:\n          url: https://git.example.com/components.git\n          targetRevision: main\n  hub:\n    name: hub-1\n    stage: dev\n    dnsName: hub.example.com\n    terraform:\n      provider: stackit\n      projectId: proj-1\n      kubernetesType: ske\n      kubernetesVersion: \"1.30\"\n      dns:\n        name: hub.example.com\n        email: admin@example.com\n    catalogs:\n      - " + generalPath + "\n    services:\n      cert-manager:\n        status: enabled\n"
+	require.NoError(t, os.WriteFile(configPath, []byte(cfg), 0o600))
+
+	helmOpts := &Options{
+		TemplateType:       render.Helm,
+		CWD:                workDir,
+		ConfigFilePath:     configPath,
+		PlatformComponents: filepath.Join(workDir, "platform-components"),
+		PlatformConfigs:    filepath.Join(workDir, "platform-configs"),
+	}
+	err = helmOpts.Run()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `bootstrap service "flux"`)
+	assert.Contains(t, err.Error(), "spec.bootstrapCatalog")
+
+	// Terraform-only generation must not require the Helm GitOps engine service.
+	tfOpts := &Options{
+		TemplateType:       render.Terraform,
+		CWD:                workDir,
+		ConfigFilePath:     configPath,
+		PlatformComponents: filepath.Join(workDir, "platform-components"),
+		PlatformConfigs:    filepath.Join(workDir, "platform-configs"),
+	}
+	require.NoError(t, tfOpts.Run())
 }
 
 func TestRemoveStaleTemplateFiles(t *testing.T) {
