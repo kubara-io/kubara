@@ -12,6 +12,7 @@ kubara-generate:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE != "merge_train" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID'
       changes:
         - config.yaml
+        - platform-configs/**/helm/**/values-*.yaml
         - .gitlab-ci.yml
         - .gitlab/kubara.gitlab-ci.yml
         # Add local catalog paths if this repository contains them:

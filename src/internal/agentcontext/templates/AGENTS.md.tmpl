@@ -17,8 +17,8 @@ over guessing, and open the linked docs only when you need depth.
 2. `kubara init` — scaffold `config.yaml`.
 3. `kubara generate --helm` (add `--terraform` if you provision infrastructure with kubara) — render
    Helm/Terraform artifacts from the service catalog into this repository.
-4. `kubara bootstrap <cluster-name>` — install Argo CD onto the target cluster.
-5. Commit & push the generated files. Argo CD reconciles everything else from Git.
+4. `kubara bootstrap <cluster-name>` — install the configured GitOps engine (`argocd` or `flux`) onto the target hub cluster (or onboard a spoke cluster).
+5. Commit & push the generated files. The GitOps engine reconciles everything else from Git.
 
 Use `kubara generate --dry-run` to preview without writing.
 
@@ -35,8 +35,8 @@ Use `kubara generate --dry-run` to preview without writing.
 - The CLI is fully non-interactive. Drive it with flags, OS environment variables (`GITOPS_*`), or an optional
   `.env` file — never expect an interactive prompt.
 - Reach for `kubara <command> --help` and `kubara schema` before inferring flags or config fields.
-- Match the tool to the workload, and ask the user when it is unclear: use Argo CD
-  `Application`s/`ApplicationSet`s for cluster-specific workloads, and the catalog for components
+- Match the tool to the workload, and ask the user when it is unclear: use GitOps manifests (Argo CD
+  `Application`s/`ApplicationSet`s or Flux `Kustomization`s/`HelmRelease`s) for cluster-specific workloads, and the catalog for components
   that are part of the reusable platform (see the Catalogs doc — "when not to use a catalog").
 - Keep changes GitOps-friendly: the desired state is the committed files, not live `kubectl` mutations.
 
