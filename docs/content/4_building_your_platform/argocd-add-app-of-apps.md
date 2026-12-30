@@ -9,7 +9,7 @@ each manifest in that folder defines a separate child application.
 ## Minimal setup
 
 Add a parent application to the Argo CD override of the hub cluster, for
-example `platform-configs/<cluster>/helm/argo-cd/additional-values.yaml`:
+example `platform-configs/<cluster>/helm/argo-cd/values-additional.yaml`:
 
 ```yaml
 bootstrapValues:
@@ -62,7 +62,7 @@ platform-configs/
 And configure the parent to point to that location:
 
 ```yaml
-# platform-configs/<cluster>/helm/argo-cd/additional-values.yaml
+# platform-configs/<cluster>/helm/argo-cd/values-additional.yaml
 bootstrapValues:
   applications:
     - name: app-of-apps
@@ -113,7 +113,7 @@ path itself may also use Helm or Kustomize.
 ![App-of-Apps Types](../assets/diagrams.drawio)
 
 !!! tip "Example: Kustomize workload onboarding with App of Apps"
-    For a complete example of onboarding an application using Kustomize overlays under this pattern, see the [Kustomize application onboarding example](https://github.com/kubara-io/platform-setup-examples/tree/main/kustomize-application-onboarding) in `platform-setup-examples`. It demonstrates configuring the parent application in `additional-values.yaml`, managing child manifests in `platform-configs/<cluster>/apps/`, and consuming remote upstream Kustomize components with local patches.
+    For a complete example of onboarding an application using Kustomize overlays under this pattern, see the [Kustomize application onboarding example](https://github.com/kubara-io/platform-setup-examples/tree/main/kustomize-application-onboarding) in `platform-setup-examples`. It demonstrates configuring the parent application in `values-additional.yaml`, managing child manifests in `platform-configs/<cluster>/apps/`, and consuming remote upstream Kustomize components with local patches.
 
 ## App of Apps versus ApplicationSet
 

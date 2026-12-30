@@ -21,9 +21,16 @@ type RepoOptions struct {
 	Timeout  time.Duration
 }
 
+// IsHTTPRepositoryURL reports whether url is a classic HTTP/HTTPS Helm chart repository.
+// OCI registries (oci://) and local file dependencies (file://) do not use `helm repo add`.
+func IsHTTPRepositoryURL(url string) bool {
+	lower := strings.ToLower(strings.TrimSpace(url))
+	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+}
+
 // AddRepository adds a helm repository
 func AddRepository(ctx context.Context, opts RepoOptions) error {
-	if !strings.HasPrefix(opts.URL, "http") && !strings.HasPrefix(opts.URL, "oci") {
+	if !IsHTTPRepositoryURL(opts.URL) {
 		return nil
 	}
 

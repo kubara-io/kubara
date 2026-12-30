@@ -50,7 +50,7 @@ func NewBootstrapCmd() *cli.Command {
 		UsageText: `kubara bootstrap CLUSTER_NAME [--local]
 kubara bootstrap CLUSTER_NAME --initial-kubeconfig PATH`,
 		ArgsUsage:   "CLUSTER_NAME",
-		Description: "Bootstraps Argo CD onto a hub cluster, or onboards a spoke cluster. When --local is defined for a hub cluster, it automatically provisions an isolated local environment using kind.",
+		Description: "Bootstraps the configured GitOps engine (Argo CD or Flux) onto a hub cluster, or onboards a spoke cluster. When --local is defined for a hub cluster, it automatically provisions an isolated local environment using kind.",
 		Arguments: []cli.Argument{
 			&cli.StringArg{
 				Name:      "cluster-name",
@@ -121,37 +121,9 @@ func (flags *BootstrapFlags) ToOptions(cmd *cli.Command) (*bootstrap.Options, er
 		return nil, fmt.Errorf("cluster %q not found in config file %q", clusterName, configFilePath)
 	}
 
-	creds, err := bootstrap.LoadCredentials(cwd)
-	if err != nil {
-		return nil, fmt.Errorf("load credentials: %w", err)
-	}
-
 	var gitopsCfg *config.GitOps
 	if cs.GetConfig() != nil {
 		gitopsCfg = cs.GetConfig().GitOps
-	}
-
-	if err := creds.ValidateForGitOps(gitopsCfg); err != nil {
-		return nil, fmt.Errorf("validate credentials for cluster %q: %w", clusterConfig.Name, err)
-	}
-
-	// Validate and normalize ClusterSecretStore path if provided
-	var cssAbsPath string
-	if flags.ClusterSecretStorePath != "" {
-		if !filepath.IsAbs(flags.ClusterSecretStorePath) {
-			cssAbsPath = filepath.Join(cwd, flags.ClusterSecretStorePath)
-			cssAbsPath, err = filepath.Abs(cssAbsPath)
-			if err != nil {
-				return nil, fmt.Errorf("getting absolute path for ClusterSecretStore file: %w", err)
-			}
-		} else {
-			cssAbsPath = flags.ClusterSecretStorePath
-		}
-
-		// Verify file exists
-		if _, err := os.Stat(cssAbsPath); err != nil {
-			return nil, fmt.Errorf("cluster secret store file not found: %w", err)
-		}
 	}
 
 	loadedCatalog, err := cs.GetCatalogForCluster(*clusterConfig)

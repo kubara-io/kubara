@@ -1,19 +1,19 @@
 # How to add a spoke cluster
 
-After your hub cluster is running, you can add Kubernetes spoke clusters and manage them through Argo CD.
+After your hub cluster is running, you can add Kubernetes spoke clusters and manage them through your configured GitOps engine (Argo CD or Flux v2).
 
 You can onboard:
 
 * a new cluster provisioned with kubara Terraform templates, or
 * an existing cluster you already operate.
 
-The GitOps reconciliation and Argo CD integration flow are the same in both cases.
+The GitOps reconciliation and hub integration flow are the same in both cases.
 
 ## Prerequisites
 
 Before onboarding a spoke cluster, verify you have:
 
-* A running hub cluster bootstrapped with Argo CD and `cluster-credential-rotator`.
+* A running hub cluster bootstrapped with Argo CD or Flux v2 and `cluster-credential-rotator`.
 * Administrative access to the hub cluster (`KUBECONFIG` pointing to the hub, for example `/tmp/hub.yaml`).
 * An initial kubeconfig for the spoke cluster (for example `/tmp/spoke.yaml`) with sufficient permissions to create namespaces, ServiceAccounts, and cluster role bindings.
 * Access to an External Secrets compatible secret manager or vault (such as HashiCorp Vault, OpenBao, STACKIT Secrets Manager, GCP Secret Manager, Azure Key Vault, AWS Secrets Manager, or Bitwarden). This can either be a separate instance for the spoke or the same instance used by the hub.
@@ -70,7 +70,7 @@ This creates or updates:
 
 * Spoke cluster overlays in `platform-configs/<spoke-cluster-name>/terraform/...` and `platform-configs/<spoke-cluster-name>/helm/...`
 * Spoke cluster registration in the hub cluster's `cluster-credential-rotator` (an authoritative ConfigMap named `<spoke-cluster-name>-config` in `kubara-system`)
-* Argo CD Application manifests on the hub that point to the spoke cluster
+* GitOps manifests on the hub that target the spoke cluster (Argo CD `Application`s or Flux `Kustomization`/`HelmRelease` resources)
 
 ## 4. Commit and push changes
 
@@ -82,7 +82,7 @@ git commit -m "feat: add spoke-1 cluster"
 git push
 ```
 
-Pushing these changes allows the hub cluster's Argo CD to reconcile the updated platform configuration. During reconciliation, Argo CD applies the `<spoke-cluster-name>-config` ConfigMap and prepares the `cluster-credential-rotator` CronJob on the hub.
+Pushing these changes allows the hub cluster's GitOps engine (Argo CD or Flux v2) to reconcile the updated platform configuration. During reconciliation, it applies the `<spoke-cluster-name>-config` ConfigMap and prepares the `cluster-credential-rotator` CronJob on the hub.
 
 If `spec.gitops.selfManaged` is disabled on your hub cluster, run `kubara bootstrap <hub-cluster-name>` to apply the changes instead.
 
@@ -122,12 +122,14 @@ During the onboarding command:
 2. **Initial secret creation**: `kubara` connects to the hub cluster via `KUBECONFIG`, ensures the `kubara-system` namespace exists, and creates or resets the cluster credentials secret (`<spoke-name>-cluster-secret`) in `kubara-system`, storing `--initial-kubeconfig` under the `bootstrapKubeconfig` key.
 3. **Scheduled rotator pickup**: `kubara` waits for the `cluster-credential-rotator` CronJob on the hub (running every 3 minutes) to process `<spoke-name>-cluster-secret`.
 4. **Agent setup on the spoke**: The rotator uses the initial kubeconfig to connect to the spoke cluster, creates the `kubara-agent` ServiceAccount in `kubara-system`, and configures its cluster role binding.
-5. **Credential minting, cleanup, and projection**: The rotator mints a 1-hour bearer token for `kubara-agent`, removes `bootstrapKubeconfig` from `<spoke-name>-cluster-secret`, marks `kubara.io/rotation-status: ready`, and projects the cluster secret into `argocd` so Argo CD can connect to the spoke.
+5. **Credential minting, cleanup, and projection**: The rotator mints a 1-hour bearer token for `kubara-agent`, removes `bootstrapKubeconfig` from `<spoke-name>-cluster-secret`, marks `kubara.io/rotation-status: ready`, and projects the rotated credentials into the active GitOps engine's namespace:
+   * **Argo CD:** `<spoke-name>-cluster-secret` in namespace `argocd`
+   * **Flux v2:** `<spoke-name>-kubeconfig` (key `value`) in namespace `flux-system`
 6. **Continuous rotation**: The `cluster-credential-rotator` CronJob refreshes tokens expiring within 15 minutes. The initial kubeconfig is wiped from the hub after onboarding.
 
 ## 6. Configure External Secrets and roll out workloads
 
-After Argo CD connects to the spoke cluster, it synchronizes platform services onto it. If enabled services require secrets (such as TLS certificates or ingress credentials), configure the External Secrets Operator on the spoke cluster to reach your secret manager.
+After the GitOps engine connects to the spoke cluster, it synchronizes platform services onto it. If enabled services require secrets (such as TLS certificates or ingress credentials), configure the External Secrets Operator on the spoke cluster to reach your secret manager.
 
 Create provider credentials as a Kubernetes Secret on the spoke cluster, for example:
 
@@ -148,6 +150,7 @@ Then configure the spoke `ClusterSecretStore` in a chart overlay file, for examp
 clusterSecretStores:
   workload-0-dev:
     labels:
+      # Argo CD only; omit when using Flux v2
       argocd.argoproj.io/instance: workload-0-external-secrets
     provider:
       vault:
@@ -166,11 +169,11 @@ clusterSecretStores:
 
 Alternatively, apply your `ClusterSecretStore` manifest (`css.yaml`) directly to the spoke cluster with `kubectl apply -f css.yaml --kubeconfig /tmp/spoke.yaml`.
 
-Once the secret store connects to your secret backend, Argo CD reconciles all remaining workloads and dependencies on the spoke cluster.
+Once the secret store connects to your secret backend, your GitOps engine reconciles all remaining workloads and dependencies on the spoke cluster.
 
 ![Hub_n_Spoke](../assets/diagrams.drawio)
 
-### Fallback: Static ExternalSecrets
+### Fallback: Static ExternalSecrets (Argo CD)
 
 When `spec.gitops.clusterSecrets.provider` is set to `external-secrets` in `config.yaml` (or `clusterSecrets.useExternalSecrets: true` in Argo CD chart values), Argo CD renders static `ExternalSecret` manifests for spoke clusters instead of using `cluster-credential-rotator`.
 

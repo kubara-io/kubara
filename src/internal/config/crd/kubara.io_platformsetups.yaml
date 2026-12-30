@@ -56,7 +56,7 @@ spec:
                       provider:
                         default: auto-rotator
                         description: The provider used for provisioning spoke cluster
-                          credentials into Argo CD.
+                          credentials into the GitOps engine.
                         enum:
                         - auto-rotator
                         - external-secrets
@@ -69,6 +69,7 @@ spec:
                     description: Engine specifies the GitOps engine implementation.
                     enum:
                     - argocd
+                    - flux
                     type: string
                   helmRepo:
                     description: HelmRepo configures an optional Helm chart repository.

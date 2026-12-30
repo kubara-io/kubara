@@ -22,6 +22,11 @@ var (
 		"metrics-server":        {},
 		"traefik":               {},
 	}
+	// preservedIfEnabled lists lightweight optional services whose user-enabled
+	// status is kept when applying the local profile (e.g., Flux's Headlamp UI).
+	preservedIfEnabled = map[string]struct{}{
+		"headlamp": {},
+	}
 )
 
 func DefaultDNSName(projectName, projectStage string) string {
@@ -43,7 +48,9 @@ func ApplyClusterProfile(cluster *config.Cluster, dnsName string) {
 	cluster.Terraform = nil
 
 	for serviceName, serviceConfig := range cluster.Services {
-		serviceConfig.Status = service.StatusDisabled
+		if _, keep := preservedIfEnabled[serviceName]; !keep || serviceConfig.Status != service.StatusEnabled {
+			serviceConfig.Status = service.StatusDisabled
+		}
 		if serviceConfig.Networking != nil {
 			networking := *serviceConfig.Networking
 			networking.Gateway = nil

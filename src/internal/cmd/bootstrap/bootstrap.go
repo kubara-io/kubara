@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"strings"
 	"time"
 
 	"github.com/kubara-io/kubara/internal/catalog"
 	"github.com/kubara-io/kubara/internal/config"
 	"github.com/kubara-io/kubara/internal/helm"
 	"github.com/kubara-io/kubara/internal/k8s"
+	"github.com/kubara-io/kubara/internal/service"
 	helmRelease "helm.sh/helm/v4/pkg/release/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
@@ -24,7 +25,22 @@ import (
 const (
 	prometheusAPIVersion = "monitoring.coreos.com/v1"
 	argocdNamespace      = "argocd"
+	fluxNamespace        = "flux-system"
 )
+
+func (o *Options) gitOpsEngine() config.GitOpsEngine {
+	if o != nil && o.GitOps != nil && o.GitOps.Engine != "" {
+		return o.GitOps.Engine
+	}
+	return config.GitOpsEngineArgoCD
+}
+
+func namespaceForEngine(engine config.GitOpsEngine) string {
+	if engine == config.GitOpsEngineFlux {
+		return fluxNamespace
+	}
+	return argocdNamespace
+}
 
 // Options for bootstrap operations
 type Options struct {
@@ -72,6 +88,7 @@ type LocalState struct {
 	CertManagerValuesPath  string
 	OpenBaoValuesPath      string
 	ArgocdValuesPath       string
+	FluxValuesPath         string
 	HomerValuesPath        string
 	PrometheusValuesPath   string
 	KyvernoValuesPath      string
@@ -93,19 +110,8 @@ func generatePassword(length int) (string, error) {
 	return string(b), nil
 }
 
-// Bootstrap orchestrates the complete ArgoCD bootstrap process
+// Bootstrap orchestrates the GitOps hub bootstrap or spoke onboarding process.
 func Bootstrap(ctx context.Context, opts *Options) error {
-	if opts.WizardPassword == "" {
-		if opts.Credentials != nil && opts.Credentials.ArgoCDPassword != "" {
-			opts.WizardPassword = opts.Credentials.ArgoCDPassword
-		} else {
-			pw, err := generatePassword(24)
-			if err != nil {
-				return fmt.Errorf("generate wizard password: %w", err)
-			}
-			opts.WizardPassword = pw
-		}
-	}
 	if opts.Local && opts.DryRun {
 		return fmt.Errorf("--dry-run is not supported together with --local")
 	}
@@ -116,6 +122,17 @@ func Bootstrap(ctx context.Context, opts *Options) error {
 	}
 	if opts.ClusterConfig.Type == config.Spoke {
 		return BootstrapSpoke(ctx, opts)
+	}
+	if opts.WizardPassword == "" && (opts.gitOpsEngine() == config.GitOpsEngineArgoCD || opts.Local) {
+		if opts.Credentials != nil && opts.Credentials.ArgoCDPassword != "" {
+			opts.WizardPassword = opts.Credentials.ArgoCDPassword
+		} else {
+			pw, err := generatePassword(24)
+			if err != nil {
+				return fmt.Errorf("generate wizard password: %w", err)
+			}
+			opts.WizardPassword = pw
+		}
 	}
 	if opts.Local {
 		if err := prepareLocalBootstrap(ctx, opts); err != nil {
@@ -139,7 +156,14 @@ func Bootstrap(ctx context.Context, opts *Options) error {
 		return fmt.Errorf("create kubernetes client: %w", err)
 	}
 
-	argocdChartPath, err := chartPathForService(opts.Catalog, catalog.BootstrapServiceArgoCD)
+	engine := opts.gitOpsEngine()
+	engineService, err := catalog.BootstrapServiceForEngine(string(engine))
+	if err != nil {
+		return err
+	}
+	engineNamespace := namespaceForEngine(engine)
+
+	engineChartPath, err := chartPathForService(opts.Catalog, engineService)
 	if err != nil {
 		return err
 	}
@@ -151,10 +175,10 @@ func Bootstrap(ctx context.Context, opts *Options) error {
 	// Construct bootstrapCharts structs
 	bootstrapCharts := []BootstrapChart{
 		{
-			Name:            catalog.BootstrapServiceArgoCD,
-			Namespace:       argocdNamespace,
-			Path:            filepath.Join(opts.PlatformComponents, "helm", argocdChartPath),
-			OverlayValues:   overlayValuesForChart(opts, argocdChartPath),
+			Name:            engineService,
+			Namespace:       engineNamespace,
+			Path:            filepath.Join(opts.PlatformComponents, "helm", engineChartPath),
+			OverlayValues:   overlayValuesForChart(opts, engineChartPath),
 			Enabled:         true,
 			EnsureNamespace: true,
 			EnsureCRD:       true,
@@ -167,16 +191,16 @@ func Bootstrap(ctx context.Context, opts *Options) error {
 		},
 	}
 
-	// Locate ArgoChart for later use
-	var argoChart BootstrapChart
+	// Locate engine bootstrap chart for later use
+	var engineChart BootstrapChart
 	for _, c := range bootstrapCharts {
-		if c.Name == catalog.BootstrapServiceArgoCD {
-			argoChart = c
+		if c.Name == engineService {
+			engineChart = c
 			break
 		}
 	}
 
-	log.Info().Msg("Starting bootstrap process")
+	log.Info().Str("engine", string(engine)).Msg("Starting bootstrap process")
 
 	// Step 1: Ensure namespaces exist
 	if err := ensureNamespaces(ctx, client, opts, bootstrapCharts); err != nil {
@@ -201,24 +225,24 @@ func Bootstrap(ctx context.Context, opts *Options) error {
 	// subsequent server-side apply calls in the same bootstrap run.
 	client.RefreshDiscovery()
 
-	// Step 5: Apply secrets before ArgoCD
+	// Step 5: Apply secrets before GitOps engine
 	if err := applySecrets(ctx, client, opts); err != nil {
 		return fmt.Errorf("apply secrets: %w", err)
 	}
 
-	// Step 6: Bootstrap ArgoCD
-	if err := bootstrapArgoCD(ctx, client, opts, argoChart); err != nil {
-		return fmt.Errorf("bootstrap ArgoCD: %w", err)
+	// Step 6: Bootstrap GitOps engine
+	if err := bootstrapGitOpsEngine(ctx, client, opts, engineChart); err != nil {
+		return fmt.Errorf("bootstrap %s: %w", engine, err)
 	}
 
-	// Step 7: Wait for ArgoCD to be ready
-	if err := waitForArgoCD(ctx, client, opts, argoChart); err != nil {
-		return fmt.Errorf("wait for ArgoCD readiness: %w", err)
+	// Step 7: Wait for GitOps engine to be ready
+	if err := waitForGitOpsEngine(ctx, client, opts, engineChart); err != nil {
+		return fmt.Errorf("wait for %s readiness: %w", engine, err)
 	}
 
 	// Step 8: Print completion message
 	printCompletionMessage(opts)
-	log.Info().Msg("ArgoCD bootstrap completed successfully")
+	log.Info().Str("engine", string(engine)).Msg("GitOps bootstrap completed successfully")
 	return nil
 }
 
@@ -235,10 +259,18 @@ func overlayValuesForChart(opts *Options, chartPath string) []string {
 	chartOverlayPath := filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", chartPath)
 	valuesPaths := []string{filepath.Join(chartOverlayPath, "values.generated.yaml")}
 
-	extraValues, err := filepath.Glob(filepath.Join(chartOverlayPath, "values-*.yaml"))
-	if err == nil {
-		sort.Strings(extraValues)
-		valuesPaths = append(valuesPaths, extraValues...)
+	entries, err := os.ReadDir(chartOverlayPath)
+	if err != nil {
+		return valuesPaths
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.HasPrefix(name, "values-") && strings.HasSuffix(name, ".yaml") {
+			valuesPaths = append(valuesPaths, filepath.Join(chartOverlayPath, name))
+		}
 	}
 	return valuesPaths
 }
@@ -274,6 +306,7 @@ type ChartDependency struct {
 func addHelmRepositories(ctx context.Context, charts []BootstrapChart) error {
 	log.Info().Msg("Adding helm repositories")
 
+	addedRepos := 0
 	for _, chart := range charts {
 		if chart.Enabled {
 			chartPath := filepath.Join(chart.Path, "Chart.yaml")
@@ -289,14 +322,22 @@ func addHelmRepositories(ctx context.Context, charts []BootstrapChart) error {
 			}
 
 			for _, dependency := range chartSpec.Dependencies {
+				if !helm.IsHTTPRepositoryURL(dependency.Repository) {
+					continue
+				}
 				repo := helm.RepoOptions{Name: dependency.Name, URL: dependency.Repository}
 				if err := helm.AddRepository(ctx, repo); err != nil {
 					return fmt.Errorf("add helm repository %q: %w", repo.Name, err)
 				}
+				addedRepos++
 
 				log.Info().Msgf("Added helm repository: %q", dependency.Name)
 			}
 		}
+	}
+
+	if addedRepos == 0 {
+		return nil
 	}
 
 	// Refresh the global repository index too. Per-alias updates can leave the
@@ -379,59 +420,70 @@ func applyStagedManifest(
 	for _, obj := range objects {
 		hook, ok := helm.ParseHook(obj)
 		if !applyOpts.DryRun && ok && helm.HasHookDeletePolicy(hook, helmRelease.HookBeforeHookCreation) {
-			if err := client.DeleteObjectAndWait(ctx, obj); err != nil {
-				return fmt.Errorf("recreate before apply %q \"%s/%s\": %w",
-					obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
+			if err := client.DeleteObjectAndWait(ctx, obj, applyOpts.DefaultNamespace); err != nil {
+				return fmt.Errorf("recreate hook before apply: %w", err)
 			}
 		}
 
 		if err := client.ApplyObject(ctx, obj, applyOpts); err != nil {
-			return fmt.Errorf("apply %q \"%s/%s\": %w",
-				obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
+			return err
 		}
 	}
 
 	return nil
 }
 
-// bootstrapArgoCD performs the main ArgoCD installation
-func bootstrapArgoCD(ctx context.Context, client *k8s.Client, opts *Options, argoChart BootstrapChart) error {
-	log.Info().Msg("Bootstrapping ArgoCD")
+// bootstrapGitOpsEngine dispatches installation to the configured GitOps engine.
+func bootstrapGitOpsEngine(ctx context.Context, client *k8s.Client, opts *Options, engineChart BootstrapChart) error {
+	if opts.gitOpsEngine() == config.GitOpsEngineFlux {
+		return applyBootstrapEngineChart(ctx, client, opts, engineChart, engineChart.Name, "kubara-flux-bootstrap", "Flux", nil)
+	}
 
-	// Hash the password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(opts.WizardPassword), 12)
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
+	setArgs := []string{
+		fmt.Sprintf("argo-cd.configs.secret.extra.accounts\\.wizard\\.password=%s", string(hashedPassword)),
+	}
+	return applyBootstrapEngineChart(ctx, client, opts, engineChart, engineChart.Namespace, "kubara-argocd-bootstrap", "ArgoCD", setArgs)
+}
 
-	// Template ArgoCD with hashed password
+func applyBootstrapEngineChart(
+	ctx context.Context,
+	client *k8s.Client,
+	opts *Options,
+	chart BootstrapChart,
+	releaseName, fieldManager, label string,
+	setArgs []string,
+) error {
+	log.Info().Msgf("Bootstrapping %s", label)
+
 	manifest, err := helm.Template(ctx, helm.TemplateOptions{
-		ReleaseName: argoChart.Namespace,
-		ChartPath:   argoChart.Path,
-		Namespace:   argoChart.Namespace,
-		ValuesPaths: argoChart.OverlayValues,
+		ReleaseName: releaseName,
+		ChartPath:   chart.Path,
+		Namespace:   chart.Namespace,
+		ValuesPaths: chart.OverlayValues,
 		APIVersions: []string{prometheusAPIVersion},
-		SetArgs: []string{
-			fmt.Sprintf("argo-cd.configs.secret.extra.accounts\\.wizard\\.password=%s", string(hashedPassword)),
-		},
+		SetArgs:     setArgs,
 	})
 	if err != nil {
-		return fmt.Errorf("template ArgoCD: %w", err)
+		return fmt.Errorf("template %s: %w", label, err)
 	}
 
 	plan, err := helm.PlanManifest(manifest)
 	if err != nil {
-		return fmt.Errorf("plan ArgoCD manifest: %w", err)
+		return fmt.Errorf("plan %s manifest: %w", label, err)
 	}
 
-	// Apply ArgoCD manifest
 	applyOpts := k8s.DefaultApplyOptions()
-	applyOpts.FieldManager = "kubara-argocd-bootstrap"
+	applyOpts.FieldManager = fieldManager
 	applyOpts.ForceConflicts = true
+	applyOpts.DefaultNamespace = chart.Namespace
 
 	// TODO: Implement proper DryRun with client
 	if opts.DryRun {
-		log.Info().Msg("DRY RUN: Would apply ArgoCD manifest")
+		log.Info().Msgf("DRY RUN: Would apply %s manifest", label)
 		return nil
 	}
 
@@ -453,7 +505,33 @@ func bootstrapArgoCD(ctx context.Context, client *k8s.Client, opts *Options, arg
 		}
 	}
 
-	log.Info().Msg("ArgoCD manifest applied successfully")
+	log.Info().Msgf("%s manifest applied successfully", label)
+	return nil
+}
+
+// waitForGitOpsEngine waits for the configured GitOps engine components to be ready.
+func waitForGitOpsEngine(ctx context.Context, client *k8s.Client, opts *Options, engineChart BootstrapChart) error {
+	if opts.gitOpsEngine() == config.GitOpsEngineFlux {
+		return waitForFlux(ctx, client, opts, engineChart)
+	}
+	return waitForArgoCD(ctx, client, opts, engineChart)
+}
+
+// waitForFlux waits for core Flux v2 controllers to be ready.
+func waitForFlux(ctx context.Context, client *k8s.Client, opts *Options, fluxChart BootstrapChart) error {
+	if opts.DryRun {
+		log.Info().Msg("Skipping wait because dry-run is set")
+		return nil
+	}
+	log.Info().Msg("Waiting for Flux components to be ready")
+
+	for _, deployment := range []string{"source-controller", "kustomize-controller", "helm-controller"} {
+		if err := client.WaitForDeployment(ctx, fluxChart.Namespace, deployment); err != nil {
+			return fmt.Errorf("wait for Flux %s: %w", deployment, err)
+		}
+	}
+
+	log.Info().Msg("Flux components are ready")
 	return nil
 }
 
@@ -501,27 +579,34 @@ func applySecrets(ctx context.Context, client *k8s.Client, opts *Options) error 
 
 // CompletionLogConfig contains the data needed to render the bootstrap completion output.
 type CompletionLogConfig struct {
-	WizardPassword string
-	ClusterDNSName string
-	Local          bool
-	OpenBaoHost    string
+	Engine          config.GitOpsEngine
+	WizardPassword  string
+	ClusterDNSName  string
+	Local           bool
+	OpenBaoHost     string
+	HeadlampEnabled bool
 }
 
 // printCompletionMessage prints the completion message with access instructions
 func printCompletionMessage(opts *Options) {
 	if opts.DryRun {
-		log.Info().Msg("[DRY-RUN] ArgoCD bootstrap completed successfully")
+		log.Info().Str("engine", string(opts.gitOpsEngine())).Msg("[DRY-RUN] GitOps bootstrap completed successfully")
 	} else {
-		config := CompletionLogConfig{}
+		cfg := CompletionLogConfig{
+			Engine: opts.gitOpsEngine(),
+		}
 		if opts.ClusterConfig != nil {
-			config.ClusterDNSName = opts.ClusterConfig.DNSName
+			cfg.ClusterDNSName = opts.ClusterConfig.DNSName
+			if headlamp, ok := opts.ClusterConfig.Services["headlamp"]; ok && headlamp.Status == service.StatusEnabled {
+				cfg.HeadlampEnabled = true
+			}
 		}
-		config.WizardPassword = opts.WizardPassword
-		config.Local = opts.Local
+		cfg.WizardPassword = opts.WizardPassword
+		cfg.Local = opts.Local
 		if opts.LocalState != nil {
-			config.OpenBaoHost = opts.LocalState.OpenBaoHost
+			cfg.OpenBaoHost = opts.LocalState.OpenBaoHost
 		}
-		log.Info().Msg(CreateCompletionMessage(config))
+		log.Info().Msg(CreateCompletionMessage(cfg))
 	}
 }
 
@@ -529,9 +614,90 @@ func completionIngressHost(config CompletionLogConfig) string {
 	return config.ClusterDNSName
 }
 
+const fluxHeadlampDisabledTip = "Tip: Flux has no built-in UI. Set `services.headlamp.status: enabled` in config.yaml (and re-run `kubara generate --helm`) to deploy Headlamp with the Flux plugin."
+
 // CreateCompletionMessage returns the formatted completion message.
-func CreateCompletionMessage(config CompletionLogConfig) string {
-	if config.Local {
+func CreateCompletionMessage(cfg CompletionLogConfig) string {
+	if cfg.Engine == config.GitOpsEngineFlux {
+		if cfg.Local {
+			fluxUILink := ""
+			headlampSection := fluxHeadlampDisabledTip
+			if cfg.HeadlampEnabled {
+				fluxUILink = fmt.Sprintf("  - Flux UI: https://flux.%s\n", cfg.ClusterDNSName)
+				headlampSection = `You can otherwise access Headlamp via:
+    kubectl --kubeconfig .local/kind.kubeconfig port-forward svc/headlamp -n headlamp 4466:80
+    then open http://localhost:4466 in your browser
+
+Create a Headlamp login token:
+  Read-only (browse resources & Flux status):
+    kubectl --kubeconfig .local/kind.kubeconfig -n headlamp create token headlamp-viewer
+  Flux admin (adds Sync/Suspend/Resume; grants patch on Flux CRDs):
+    kubectl --kubeconfig .local/kind.kubeconfig -n headlamp create token headlamp-admin`
+			}
+
+			return fmt.Sprintf(`
+🎉 Local kubara Flux bootstrap complete!
+
+📝 Next steps:
+1. Commit and push all repository contents generated by kubara.
+2. Ensure the Git repository is reachable by Flux.
+   If you did not configure Git credentials (HTTPS, SSH, or GitHub App), ensure the Git repository is public so Flux can pull it.
+
+Check Flux reconciliation status with:
+    kubectl --kubeconfig .local/kind.kubeconfig get gitrepository,kustomization,helmrelease -n flux-system
+
+Useful links (once services are reconciled):
+%s  - Portal:  https://%s
+  - Grafana: https://%s/grafana (wizard / %s)
+  - OpenBao: https://%s/ui
+
+%s
+
+Retrieve the generated local OpenBao root token with:
+    kubectl --kubeconfig .local/kind.kubeconfig -n openbao exec openbao-0 -c openbao -- \
+      sh -c "tr -d '\n\r' < /openbao/data/local-bootstrap/init.json | sed -n 's/.*\"root_token\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p'"
+
+`, fluxUILink, cfg.ClusterDNSName, cfg.ClusterDNSName, cfg.WizardPassword, cfg.OpenBaoHost, headlampSection)
+		}
+
+		headlampSection := fluxHeadlampDisabledTip
+		if cfg.HeadlampEnabled {
+			fluxURLHint := ""
+			if cfg.ClusterDNSName != "" {
+				fluxURLHint = fmt.Sprintf(" or open: https://flux.%s (if ingress is enabled)", cfg.ClusterDNSName)
+			}
+			headlampSection = fmt.Sprintf(`Access the Flux UI (Headlamp) via:
+
+    kubectl port-forward svc/headlamp -n headlamp 4466:80 --kubeconfig ...
+
+Then open: http://localhost:4466%s
+
+Create a Headlamp login token:
+
+  Read-only (browse resources & Flux status):
+    kubectl -n headlamp create token headlamp-viewer --kubeconfig ...
+
+  Flux admin (adds Sync/Suspend/Resume; grants patch on Flux CRDs):
+    kubectl -n headlamp create token headlamp-admin --kubeconfig ...`, fluxURLHint)
+		}
+		return fmt.Sprintf(`
+🎉 Flux bootstrap complete!
+
+Flux v2 controllers are running in namespace "flux-system".
+
+Check reconciliation status with:
+
+    kubectl get gitrepository,kustomization,helmrelease -n flux-system
+
+%s
+
+📝 Next steps:
+1. Ensure all generated files are committed and pushed to your Git repository
+2. Monitor HelmRelease reconciliation in namespace flux-system
+3. Set up monitoring and logging as needed`, headlampSection)
+	}
+
+	if cfg.Local {
 		return fmt.Sprintf(`
 🎉 Local kubara bootstrap complete!
 
@@ -558,11 +724,11 @@ Retrieve the generated local OpenBao root token with:
     kubectl --kubeconfig .local/kind.kubeconfig -n openbao exec openbao-0 -c openbao -- \
       sh -c "tr -d '\n\r' < /openbao/data/local-bootstrap/init.json | sed -n 's/.*\"root_token\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p'"
 
-`, config.ClusterDNSName, config.WizardPassword, config.ClusterDNSName, config.OpenBaoHost)
+`, cfg.ClusterDNSName, cfg.WizardPassword, cfg.ClusterDNSName, cfg.OpenBaoHost)
 	}
 
 	formattedOutput := ""
-	ingressHost := completionIngressHost(config)
+	ingressHost := completionIngressHost(cfg)
 	if ingressHost != "" {
 		formattedOutput = fmt.Sprintf(" or try: https://%s/argocd (if ingress is running)", ingressHost)
 	}
@@ -579,5 +745,5 @@ Then open: http://localhost:8080/argocd%s
 📝 Next steps:
 1. Log in with username: wizard
 2. Configure your applications
-3. Set up monitoring and logging as needed`, config.WizardPassword, formattedOutput)
+3. Set up monitoring and logging as needed`, cfg.WizardPassword, formattedOutput)
 }

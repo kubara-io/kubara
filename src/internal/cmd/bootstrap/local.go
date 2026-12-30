@@ -135,7 +135,7 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	log.Info().
 		Str("configFile", opts.ConfigFilePath).
 		Msg("Updating config.yaml for the local evaluation profile")
-	if err := updateLocalClusterConfigAndGenerate(opts, state); err != nil {
+	if err := updateLocalClusterConfig(opts, state); err != nil {
 		return err
 	}
 	log.Info().
@@ -154,7 +154,7 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	}
 
 	log.Info().Msg("Configuring OpenBao for local external-secrets access")
-	// Intentionally using the ArgoCD Wizard password for grafana as well. For convenience on the local evaluation
+	// Intentionally reusing the generated wizard password for Grafana as well. For convenience on the local evaluation
 	// environment and not requiring the user to fill out yet another variable during bootstrapping.
 	dockerconfigBase64 := ""
 	if opts.Credentials != nil {
@@ -169,16 +169,25 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 	if err := writeLocalClusterSecretStore(opts, state); err != nil {
 		return err
 	}
-	log.Info().
-		Str("valuesFile", state.ArgocdValuesPath).
-		Msg("Writing local Argo CD overrides")
-	if err := writeLocalArgocdValues(opts, state); err != nil {
-		return err
+	if opts.gitOpsEngine() == config.GitOpsEngineFlux {
+		log.Info().
+			Str("valuesFile", state.FluxValuesPath).
+			Msg("Writing local Flux overrides")
+		if err := writeLocalFluxValues(state); err != nil {
+			return err
+		}
+	} else {
+		log.Info().
+			Str("valuesFile", state.ArgocdValuesPath).
+			Msg("Writing local Argo CD overrides")
+		if err := writeLocalArgocdValues(opts, state); err != nil {
+			return err
+		}
 	}
 	log.Info().
 		Str("valuesFile", state.CertManagerValuesPath).
 		Msg("Writing local cert-manager overrides")
-	if err := writeLocalCertManagerValues(state); err != nil {
+	if err := writeLocalCertManagerValues(state, opts.gitOpsEngine()); err != nil {
 		return err
 	}
 	log.Info().Msg("Writing local ingress overrides for services without oauth2-proxy")
@@ -186,6 +195,10 @@ Now start cloud-provider-kind in another terminal with: sudo cloud-provider-kind
 		return err
 	}
 	if err := removeLocalFileIfExists(state.OAuth2ProxyValuesPath); err != nil {
+		return err
+	}
+	log.Info().Msg("Regenerating local Helm artifacts")
+	if err := regenerateLocalHelmArtifacts(opts); err != nil {
 		return err
 	}
 
@@ -207,6 +220,7 @@ func newLocalState(opts *Options) *LocalState {
 		CertManagerValuesPath:  filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "cert-manager", "values-additional.yaml"),
 		OpenBaoValuesPath:      filepath.Join(repoLocalRuntime, "openbao", "values.yaml"),
 		ArgocdValuesPath:       filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "argo-cd", "values-additional.yaml"),
+		FluxValuesPath:         filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "flux", "values-additional.yaml"),
 		HomerValuesPath:        filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "homer-dashboard", "values-additional.yaml"),
 		PrometheusValuesPath:   filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "kube-prometheus-stack", "values-additional.yaml"),
 		KyvernoValuesPath:      filepath.Join(opts.PlatformConfigs, opts.ClusterName, "helm", "kyverno-policy-reporter", "values-additional.yaml"),
@@ -442,7 +456,7 @@ func waitForTraefikLoadBalancer(ctx context.Context, client *k8s.Client) (string
 	}
 }
 
-func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error {
+func updateLocalClusterConfig(opts *Options, state *LocalState) error {
 	configStore := config.NewConfigStore(opts.WorkDir, opts.ConfigFilePath, catalog.LoadOptions{
 		Catalogs:  opts.Catalogs,
 		Overwrite: opts.CatalogOverwrite,
@@ -461,8 +475,10 @@ func updateLocalClusterConfigAndGenerate(opts *Options, state *LocalState) error
 		return fmt.Errorf("save config with local profile: %w", err)
 	}
 	opts.ClusterConfig = clusterConfig
+	return nil
+}
 
-	log.Info().Msg("Regenerating local Helm artifacts")
+func regenerateLocalHelmArtifacts(opts *Options) error {
 	generateOptions := &generatecmd.Options{
 		TemplateType:       render.Helm,
 		DryRun:             false,
@@ -1002,17 +1018,44 @@ argo-cd:
 	return writeLocalFile(state.ArgocdValuesPath, content)
 }
 
-func writeLocalCertManagerValues(state *LocalState) error {
-	content := `letsencrypt: false
+func writeLocalFluxValues(state *LocalState) error {
+	content := fmt.Sprintf(`flux2:
+  sourceController:
+    volumeMounts:
+      - name: host-ca-certificates
+        mountPath: %s
+        readOnly: true
+    volumes:
+      - name: host-ca-certificates
+        hostPath:
+          path: %s
+          type: File
+`, localKindHostCACertPath, localKindHostCACertPath)
+	return writeLocalFile(state.FluxValuesPath, content)
+}
+
+func writeLocalCertManagerValues(state *LocalState, engine config.GitOpsEngine) error {
+	annotations := ""
+	// For Flux, create the local ClusterIssuer as a Helm post-install/post-upgrade hook
+	// so Helm waits for cert-manager-webhook to become ready before validating the CR.
+	if engine == config.GitOpsEngineFlux {
+		annotations = `      annotations:
+        helm.sh/hook: post-install,post-upgrade
+        helm.sh/hook-weight: "10"
+        helm.sh/hook-delete-policy: before-hook-creation
+`
+	}
+
+	content := fmt.Sprintf(`letsencrypt: false
 clusterIssuer:
   customDefinition:
     apiVersion: cert-manager.io/v1
     kind: ClusterIssuer
     metadata:
       name: selfsigned-root-issuer
-    spec:
+%s    spec:
       selfSigned: {}
-`
+`, annotations)
 	return writeLocalFile(state.CertManagerValuesPath, content)
 }
 

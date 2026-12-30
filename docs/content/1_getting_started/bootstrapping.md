@@ -71,13 +71,13 @@ The initial Argo CD `wizard` account password is automatically generated during 
 
 #### Git repository authentication modes
 
-kubara creates the initial Argo CD repository secret during `kubara bootstrap`.
+kubara creates the initial GitOps repository secret during `kubara bootstrap`.
 Authentication mode is determined by the repository URL in `config.yaml` and your configured credentials:
 
 | Mode | Environment variables | Notes |
 | --- | --- | --- |
 | `https` | `GITOPS_USERNAME`, `GITOPS_PASSWORD` | Optional for public repositories (omit both); set both for private ones. `GITOPS_PASSWORD` is your Personal Access Token (PAT) or technical user password. (Legacy: `ARGOCD_GIT_USERNAME`, `ARGOCD_GIT_PAT_OR_PASSWORD`). |
-| `ssh` | `GITOPS_SSH_PRIVATE_KEY` or `GITOPS_SSH_PRIVATE_KEY_PATH` | Use an SSH repository URL such as `git@github.com:org/repo.git`. You can supply the private key inline via `GITOPS_SSH_PRIVATE_KEY` or provide a file path via `GITOPS_SSH_PRIVATE_KEY_PATH`. (Legacy: `ARGOCD_GIT_SSH_PRIVATE_KEY`). |
+| `ssh` | `GITOPS_SSH_PRIVATE_KEY` (or `_PATH`); for Flux also `GITOPS_SSH_KNOWN_HOSTS` (or `_PATH`) | Use an SSH repository URL such as `git@github.com:org/repo.git`. You can supply the private key inline via `GITOPS_SSH_PRIVATE_KEY` or provide a file path via `GITOPS_SSH_PRIVATE_KEY_PATH`. (Legacy: `ARGOCD_GIT_SSH_PRIVATE_KEY`). |
 | `github-app` | `GITOPS_GITHUB_APP_ID`, `GITOPS_GITHUB_APP_INSTALLATION_ID`, `GITOPS_GITHUB_APP_PRIVATE_KEY` (or `_PATH`) | Use GitHub App authentication for organization-owned automation. For GitHub Enterprise, set `GITOPS_GITHUB_APP_ENTERPRISE_BASE_URL` as well. (Legacy: `ARGOCD_GIT_GITHUB_APP_*`). |
 
 For SSH, keep strict host verification enabled.
@@ -93,6 +93,9 @@ argo-cd:
 ```
 
 If the required host key is missing, Argo CD will reject the SSH connection as an unknown SSH host.
+
+For **Flux v2** (`spec.gitops.engine: flux`), provide trusted host keys explicitly via `GITOPS_SSH_KNOWN_HOSTS` or `GITOPS_SSH_KNOWN_HOSTS_PATH` (e.g., from `ssh-keyscan <git-host>`) so kubara writes `known_hosts` into `flux-system/git-repo-auth`.
+kubara requires explicit `known_hosts` rather than embedding static provider host keys in the CLI binary to avoid shipping stale keys across provider rotations, avoid blind Trust-On-First-Use (TOFU) scanning, and handle public and private Git hosts uniformly.
 
 
 
@@ -230,7 +233,7 @@ supported version as described in [STACKIT SKE configuration](../3_infrastructur
 
 `terraform.projectId` is provider-specific. For `t-cloud-public`, use the T Cloud Public tenant/project name that the Terraform provider expects as `tenant_name`, not a UUID.
 
-`spec.bootstrapCatalog` is optional and defaults to kubara's versioned bootstrap catalog. It provides the fixed `argo-cd`, `bootstrap-crds`, and `cluster-credential-rotator` services, which do not appear under the configurable `services` map. Each cluster's ordered `catalogs` list provides its configurable platform services and templates.
+`spec.bootstrapCatalog` is optional and defaults to kubara's versioned bootstrap catalog. It provides the fixed `argo-cd`, `flux`, `bootstrap-crds`, and `cluster-credential-rotator` services (selecting the active `spec.gitops.engine`), which do not appear under the configurable `services` map. Each cluster's ordered `catalogs` list provides its configurable platform services and templates.
 
 `networking.type` defaults to `ingress`, and `networking.ingress.className` defaults to `traefik`. Set it explicitly when using a different ingress controller.
 Each service also accepts an optional `networking.annotations` map under `services.<service>.networking.annotations` that is merged with kubara's defaults, allowing you to add controller-specific annotations without overwriting the full set.
@@ -239,7 +242,7 @@ User-provided annotations are merged on top using `mergeOverwrite`: equal keys a
 kubara generates resources in two stages:
 
 * **Terraform modules and overlays** to provision infrastructure and the Kubernetes cluster
-* **Helm templates** to deploy Argo CD and platform services
+* **Helm templates** to deploy the GitOps engine and platform services
 
 If you are not using Terraform, you can skip directly to Step 3.
 
@@ -501,6 +504,20 @@ kubara bootstrap <cluster-name-from-config-yaml> \
 ```
 
 After a successful bootstrap run, your platform should be operational.
+
+!!! tip "Using Flux v2 (`spec.gitops.engine: flux`)"
+    Set `spec.gitops.engine: flux` in `config.yaml` before running `kubara generate --helm` and `kubara bootstrap <hub-cluster-name>`.
+    Flux controllers run in namespace `flux-system`. Verify reconciliation with:
+
+    ```bash
+    kubectl get gitrepository,kustomization,helmrelease -n flux-system
+    ```
+
+    When adding a **new** custom `values-*.yaml` file under `platform-configs/<cluster>/helm/<service>/`, re-run `kubara generate --helm` once so the generated `kustomization.yaml` and `HelmRelease.spec.valuesFrom` include it (edits to existing files reconcile automatically on `git push`).
+
+    When using an SSH Git repository URL with Flux, also provide trusted host keys via `GITOPS_SSH_KNOWN_HOSTS` or `GITOPS_SSH_KNOWN_HOSTS_PATH` (e.g., from `ssh-keyscan`) so `flux-system/git-repo-auth` includes `known_hosts`.
+
+    To enable a Flux UI, set `services.headlamp.status: enabled` in `config.yaml` (includes the `@headlamp-k8s/flux` plugin at `https://flux.<cluster.dnsName>` or via `kubectl port-forward svc/headlamp -n headlamp 4466:80`). Mint a login token with `kubectl -n headlamp create token headlamp-viewer` (read-only) or `kubectl -n headlamp create token headlamp-admin` (adds Flux Sync/Suspend/Resume via `patch` on Flux CRDs).
 
 ---
 

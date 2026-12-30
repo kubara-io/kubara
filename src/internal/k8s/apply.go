@@ -20,10 +20,11 @@ import (
 
 // ApplyOptions for server-side apply operations
 type ApplyOptions struct {
-	FieldManager   string
-	ForceConflicts bool
-	DryRun         bool
-	Validate       bool
+	FieldManager     string
+	ForceConflicts   bool
+	DryRun           bool
+	Validate         bool
+	DefaultNamespace string
 }
 
 // DefaultApplyOptions returns default apply options
@@ -67,21 +68,29 @@ func (c *Client) ApplyManifest(ctx context.Context, manifest []byte, opts ApplyO
 
 // ResourceInterface returns the dynamic resource interface for the given object.
 func (c *Client) ResourceInterface(obj *unstructured.Unstructured) (dynamic.ResourceInterface, error) {
+	dr, _, err := c.resolveResourceInterface(obj, "")
+	return dr, err
+}
+
+func (c *Client) resolveResourceInterface(obj *unstructured.Unstructured, defaultNamespace string) (dynamic.ResourceInterface, string, error) {
 	gvk := obj.GroupVersionKind()
 	gvr, scope, err := c.getGVR(gvk)
 	if err != nil {
-		return nil, fmt.Errorf("get GVR for %q: %w", gvk.String(), err)
+		return nil, "", fmt.Errorf("get GVR for %q: %w", gvk.String(), err)
 	}
 
 	if scope == meta.RESTScopeNamespace {
 		ns := obj.GetNamespace()
 		if ns == "" {
+			ns = defaultNamespace
+		}
+		if ns == "" {
 			ns = "default"
 		}
-		return c.DynamicClient.Resource(gvr).Namespace(ns), nil
+		return c.DynamicClient.Resource(gvr).Namespace(ns), ns, nil
 	}
 
-	return c.DynamicClient.Resource(gvr), nil
+	return c.DynamicClient.Resource(gvr), "", nil
 }
 
 // ApplyObject applies a single object using server-side apply
@@ -90,10 +99,14 @@ func (c *Client) ApplyObject(ctx context.Context, obj *unstructured.Unstructured
 		opts.FieldManager = "kubara"
 	}
 
-	dr, err := c.ResourceInterface(obj)
+	dr, ns, err := c.resolveResourceInterface(obj, opts.DefaultNamespace)
 	if err != nil {
+		errNS := obj.GetNamespace()
+		if errNS == "" {
+			errNS = opts.DefaultNamespace
+		}
 		return fmt.Errorf("get resource interface for %q \"%s/%s\": %w",
-			obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
+			obj.GetKind(), errNS, obj.GetName(), err)
 	}
 
 	// Prepare apply options
@@ -110,18 +123,22 @@ func (c *Client) ApplyObject(ctx context.Context, obj *unstructured.Unstructured
 	_, err = dr.Apply(ctx, obj.GetName(), obj, applyOpts)
 	if err != nil {
 		return fmt.Errorf("server-side apply %q \"%s/%s\": %w",
-			obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
+			obj.GetKind(), ns, obj.GetName(), err)
 	}
 
 	return nil
 }
 
 // DeleteObjectAndWait deletes the object and waits for foreground propagation to complete.
-func (c *Client) DeleteObjectAndWait(ctx context.Context, obj *unstructured.Unstructured) error {
-	dr, err := c.ResourceInterface(obj)
+func (c *Client) DeleteObjectAndWait(ctx context.Context, obj *unstructured.Unstructured, defaultNamespace string) error {
+	dr, ns, err := c.resolveResourceInterface(obj, defaultNamespace)
 	if err != nil {
+		errNS := obj.GetNamespace()
+		if errNS == "" {
+			errNS = defaultNamespace
+		}
 		return fmt.Errorf("get resource interface for %q \"%s/%s\": %w",
-			obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
+			obj.GetKind(), errNS, obj.GetName(), err)
 	}
 
 	propagation := metav1.DeletePropagationForeground
@@ -134,7 +151,7 @@ func (c *Client) DeleteObjectAndWait(ctx context.Context, obj *unstructured.Unst
 	}
 	if err != nil {
 		return fmt.Errorf("delete existing object %q \"%s/%s\": %w",
-			obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
+			obj.GetKind(), ns, obj.GetName(), err)
 	}
 
 	err = wait.PollUntilContextTimeout(
@@ -156,7 +173,7 @@ func (c *Client) DeleteObjectAndWait(ctx context.Context, obj *unstructured.Unst
 	)
 	if err != nil {
 		return fmt.Errorf("wait for object deletion %q \"%s/%s\": %w",
-			obj.GetKind(), obj.GetNamespace(), obj.GetName(), err)
+			obj.GetKind(), ns, obj.GetName(), err)
 	}
 
 	return nil

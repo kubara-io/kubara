@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - config.yaml
+      - platform-configs/**/helm/**/values-*.yaml
       - .github/workflows/kubara-generate.yml
       # Add local catalog paths if stored in this repository:
       # - my-catalog/**

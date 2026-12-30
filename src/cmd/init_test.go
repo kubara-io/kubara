@@ -103,6 +103,7 @@ func TestInitLocalModeScaffoldsLocalCluster(t *testing.T) {
 	envExampleBytes, err := os.ReadFile(envExamplePath)
 	require.NoError(t, err)
 	assert.Contains(t, string(envExampleBytes), "GITOPS_USERNAME")
+	assert.Contains(t, string(envExampleBytes), "GITOPS_SSH_KNOWN_HOSTS")
 	assert.Contains(t, string(envExampleBytes), "ARGOCD_PASSWORD")
 }
 
@@ -166,6 +167,7 @@ func TestEnsureRenovateConfig(t *testing.T) {
 	assert.Contains(t, generated.Extends, "config:recommended")
 	assert.Contains(t, generated.Extends, "customManagers:githubActionsVersions")
 	assert.Contains(t, generated.Extends, "customManagers:gitlabPipelineVersions")
+	assert.Contains(t, generated.IgnorePaths, "platform-configs/**/helm/flux/manifests/**")
 	require.Len(t, generated.CustomManagers, 1)
 	manager := generated.CustomManagers[0]
 	assert.Equal(t, []string{`/^clusters\/prod\/config\.yaml$/`}, manager.ManagerFilePatterns)
