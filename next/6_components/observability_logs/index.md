@@ -41,7 +41,7 @@ This enables precise queries like:
 
 ## Log format
 
-Kubara configures JSON logging where supported. Not all components support it, so JSON output is not guaranteed for every container. Exceptions include:
+kubara configures JSON logging where supported. Not all components support it, so JSON output is not guaranteed for every container. Exceptions include:
 
 - OAuth2 Proxy and kube-state-metrics.
 - Redis, memcached, FRR, and NGINX/lighttpd error logs.

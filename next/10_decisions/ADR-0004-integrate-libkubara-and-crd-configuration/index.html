@@ -2785,7 +2785,7 @@ You're not viewing the latest stable version.
 </table>
 <h1 id="integrate-libkubara-and-declarative-crd-based-platform-configuration">Integrate libkubara and Declarative CRD-Based Platform Configuration</h1>
 <h2 id="context-and-problem-statement">Context and Problem Statement</h2>
-<p>Kubara generates platform manifests and bootstraps GitOps environments across Kubernetes clusters. As features expanded, the configuration and template rendering layers have grown significantly:</p>
+<p>kubara generates platform manifests and bootstraps GitOps environments across Kubernetes clusters. As features expanded, the configuration and template rendering layers have grown significantly:</p>
 <ol>
 <li><strong>Unversioned configuration document</strong>: Previous the platform settings lived in an <code>config.yaml</code> file without following a proper standard or schema versioning.</li>
 <li><strong>Duplicated validation and defaulting</strong>: Validation logic was scattered across Go struct tags, reflection-based JSON Schema generators (<code>invopop/jsonschema</code>, <code>santhosh-tekuri/jsonschema/v6</code>) and hand-written Go validation routines in <code>store.go</code>. 

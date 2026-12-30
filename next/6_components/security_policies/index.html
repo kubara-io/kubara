@@ -3063,11 +3063,11 @@ You're not viewing the latest stable version.
 
 
 <h1 id="security-kyverno-policies">Security: Kyverno policies</h1>
-<p>Kubara includes Kyverno and a curated policy set to validate Kubernetes resources before they run.</p>
+<p>kubara includes Kyverno and a curated policy set to validate Kubernetes resources before they run.</p>
 <h2 id="why-policies-matter">Why policies matter</h2>
 <p>Platform teams need baseline guardrails that catch security and operational mistakes before deployment. Kyverno runs inside the cluster as an admission controller, validating and mutating manifests directly against the Kubernetes API.</p>
 <h2 id="core-architecture">Core architecture</h2>
-<p>Kubara splits policy management into three components:</p>
+<p>kubara splits policy management into three components:</p>
 <ol>
 <li><strong>kyverno</strong>: Admission controller and background scanner.</li>
 <li><strong>kyverno-policies</strong>: Curated validation rules shipped with the platform.</li>

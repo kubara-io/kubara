@@ -2885,10 +2885,10 @@ You're not viewing the latest stable version.
 </table>
 <h1 id="declarative-service-catalogs-with-servicedefinition">Declarative Service Catalogs With ServiceDefinition</h1>
 <h2 id="context-and-problem-statement">Context and Problem Statement</h2>
-<p>Kubara's service model was compile-time coupled to a fixed set of built-in services. Adding one service required edits across multiple packages and templates: a new typed field in the Go config model, hardcoded defaults in cluster factory code, hardcoded application and label entries in built-in Helm values, and the actual chart assets. Changes to core Go types require a full rebuild and new release of the CLI.</p>
+<p>kubara's service model was compile-time coupled to a fixed set of built-in services. Adding one service required edits across multiple packages and templates: a new typed field in the Go config model, hardcoded defaults in cluster factory code, hardcoded application and label entries in built-in Helm values, and the actual chart assets. Changes to core Go types require a full rebuild and new release of the CLI.</p>
 <h2 id="decision-drivers">Decision Drivers</h2>
 <ul>
-<li>Kubara core had to know every service at compile time.</li>
+<li>kubara core had to know every service at compile time.</li>
 <li>Service ownership was spread across unrelated files and packages.</li>
 <li>External catalogs could not extend kubara without recompilation and source changes.</li>
 </ul>
@@ -2900,7 +2900,7 @@ You're not viewing the latest stable version.
 </ul>
 <h2 id="decision-outcome">Decision Outcome</h2>
 <p>Chosen option: <strong>"Model services as declarative catalog entries via <code>ServiceDefinition</code>"</strong>, because it fixes the root problem (compile-time service awareness) while keeping the design minimal. No complex plugin API, no service-specific Go structs in the core, no new kubara-only schema language, no merge semantics between built-in and external definitions.</p>
-<p>Each service is defined by a standalone <code>ServiceDefinition</code> YAML document. Kubara loads built-in definitions from the embedded built-in catalog and may load one optional external catalog via <code>--catalog</code>. In practice, <code>--catalog</code> can point either at a catalog root or directly at a <code>services/</code> directory. The core operates on a generic <code>services</code> map keyed by canonical service ID and drives validation, defaulting, schema generation, and templating from the loaded catalog. This is therefore a runtime extension API contract, not a compile-time "registry" anymore.</p>
+<p>Each service is defined by a standalone <code>ServiceDefinition</code> YAML document. kubara loads built-in definitions from the embedded built-in catalog and may load one optional external catalog via <code>--catalog</code>. In practice, <code>--catalog</code> can point either at a catalog root or directly at a <code>services/</code> directory. The core operates on a generic <code>services</code> map keyed by canonical service ID and drives validation, defaulting, schema generation, and templating from the loaded catalog. This is therefore a runtime extension API contract, not a compile-time "registry" anymore.</p>
 <p>OpenAPI is used as the source format for service-specific config, inspired by <a href="https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/" target="_blank" rel="noopener">Kubernetes CustomResourceDefinitions</a>. Reusing <code>JSONSchemaProps</code> and Kubernetes structural defaulting is the simplest path without inventing a new DSL or API contract and not needing to implement a solved problem from scratch.</p>
 <h3 id="consequences">Consequences</h3>
 <ul>
@@ -2934,7 +2934,7 @@ You're not viewing the latest stable version.
 <h2 id="more-information">More Information</h2>
 <h3 id="decision-details">Decision Details</h3>
 <h4 id="1-catalog-loading-model">1. Catalog loading model</h4>
-<p>Kubara loads:</p>
+<p>kubara loads:</p>
 <ul>
 <li>one embedded built-in catalog</li>
 <li>zero or one external catalog passed through <code>--catalog</code></li>
@@ -2986,16 +2986,16 @@ You're not viewing the latest stable version.
 <p>Canonical service IDs are kebab-case names like <code>cert-manager</code> and <code>external-dns</code>. The config loader still accepts a set of legacy aliases during migration of older config files, but the stable runtime contract is the canonical kebab-case name.</p>
 <h4 id="3-schema-semantics">3. Schema semantics</h4>
 <p><code>spec.configSchema</code> follows Kubernetes CRD-style <code>openAPIV3Schema</code> semantics as represented by <code>k8s.io/apiextensions-apiserver</code> <code>JSONSchemaProps</code>.</p>
-<p>Kubara's behavior around that schema is intentionally narrow:</p>
+<p>kubara's behavior around that schema is intentionally narrow:</p>
 <ul>
 <li>stores the definition as <code>JSONSchemaProps</code></li>
 <li>uses Kubernetes structural schema defaulting to apply config defaults</li>
 <li>converts the same schema to JSON Schema for validation and schema output</li>
 <li>does not define a second schema DSL on top of OpenAPI</li>
 </ul>
-<p>In practice: write schemas the same way you'd write a Kubernetes CRD <code>openAPIV3Schema</code>. Kubara-specific behavior is just loading, defaulting, validating, and rendering them.</p>
+<p>In practice: write schemas the same way you'd write a Kubernetes CRD <code>openAPIV3Schema</code>. kubara-specific behavior is just loading, defaulting, validating, and rendering them.</p>
 <h4 id="4-service-instance-contract-in-config-and-templates">4. Service instance contract in config and templates</h4>
-<p>Kubara service configuration is a generic map of service IDs to service instances.</p>
+<p>kubara service configuration is a generic map of service IDs to service instances.</p>
 <p>Each service instance has a stable shape:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">cert-manager</span><span class="p">:</span>
@@ -3021,7 +3021,7 @@ You're not viewing the latest stable version.
 <p><code>storage</code> and <code>networking</code> are stable kubara extension points that exist for every service instance. <code>config</code> is the schema-driven per-service area.</p>
 <p>For backward compatibility, the config loader also migrates a few older shapes into this contract before validation, such as legacy camelCase service keys, <code>storageClassName</code> -&gt; <code>storage.className</code>, <code>ingress.annotations</code> -&gt; <code>networking.annotations</code>, and <code>cert-manager.clusterIssuer</code> -&gt; <code>config.clusterIssuer</code>.</p>
 <h4 id="5-defaulting-and-validation-order">5. Defaulting and validation order</h4>
-<p>Kubara applies defaults and validation in this order:</p>
+<p>kubara applies defaults and validation in this order:</p>
 <ol>
 <li>Load raw config YAML.</li>
 <li>Migrate legacy config/service shapes to the canonical service contract when needed.</li>
@@ -3043,7 +3043,7 @@ You're not viewing the latest stable version.
 </ul>
 <h4 id="6-determinism-rules">6. Determinism rules</h4>
 <p>Runtime determinism is part of the API contract.</p>
-<p>Kubara enforces or relies on deterministic ordering in these places:</p>
+<p>kubara enforces or relies on deterministic ordering in these places:</p>
 <ul>
 <li>catalog files are processed in sorted path order</li>
 <li>schema service properties are emitted in sorted service-name order</li>
@@ -3067,7 +3067,7 @@ You're not viewing the latest stable version.
 </ul>
 <p>These are real concerns, but they're follow-on work for future extensions of kubara.</p>
 <h3 id="bottom-line">Bottom Line</h3>
-<p>Kubara will treat services as catalog data, not hardcoded product code.</p>
+<p>kubara will treat services as catalog data, not hardcoded product code.</p>
 <p>The minimal stable contract is:</p>
 <ul>
 <li>versioned <code>ServiceDefinition</code> documents</li>

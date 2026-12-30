@@ -6,11 +6,11 @@
 
 ## Context and Problem Statement
 
-Kubara's service model was compile-time coupled to a fixed set of built-in services. Adding one service required edits across multiple packages and templates: a new typed field in the Go config model, hardcoded defaults in cluster factory code, hardcoded application and label entries in built-in Helm values, and the actual chart assets. Changes to core Go types require a full rebuild and new release of the CLI.
+kubara's service model was compile-time coupled to a fixed set of built-in services. Adding one service required edits across multiple packages and templates: a new typed field in the Go config model, hardcoded defaults in cluster factory code, hardcoded application and label entries in built-in Helm values, and the actual chart assets. Changes to core Go types require a full rebuild and new release of the CLI.
 
 ## Decision Drivers
 
-* Kubara core had to know every service at compile time.
+* kubara core had to know every service at compile time.
 * Service ownership was spread across unrelated files and packages.
 * External catalogs could not extend kubara without recompilation and source changes.
 
@@ -24,7 +24,7 @@ Kubara's service model was compile-time coupled to a fixed set of built-in servi
 
 Chosen option: **"Model services as declarative catalog entries via `ServiceDefinition`"**, because it fixes the root problem (compile-time service awareness) while keeping the design minimal. No complex plugin API, no service-specific Go structs in the core, no new kubara-only schema language, no merge semantics between built-in and external definitions.
 
-Each service is defined by a standalone `ServiceDefinition` YAML document. Kubara loads built-in definitions from the embedded built-in catalog and may load one optional external catalog via `--catalog`. In practice, `--catalog` can point either at a catalog root or directly at a `services/` directory. The core operates on a generic `services` map keyed by canonical service ID and drives validation, defaulting, schema generation, and templating from the loaded catalog. This is therefore a runtime extension API contract, not a compile-time "registry" anymore.
+Each service is defined by a standalone `ServiceDefinition` YAML document. kubara loads built-in definitions from the embedded built-in catalog and may load one optional external catalog via `--catalog`. In practice, `--catalog` can point either at a catalog root or directly at a `services/` directory. The core operates on a generic `services` map keyed by canonical service ID and drives validation, defaulting, schema generation, and templating from the loaded catalog. This is therefore a runtime extension API contract, not a compile-time "registry" anymore.
 
 OpenAPI is used as the source format for service-specific config, inspired by [Kubernetes CustomResourceDefinitions](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/). Reusing `JSONSchemaProps` and Kubernetes structural defaulting is the simplest path without inventing a new DSL or API contract and not needing to implement a solved problem from scratch.
 
@@ -70,7 +70,7 @@ Introduce a general executable plugin model that services can implement.
 
 #### 1. Catalog loading model
 
-Kubara loads:
+kubara loads:
 
 - one embedded built-in catalog
 - zero or one external catalog passed through `--catalog`
@@ -130,18 +130,18 @@ Canonical service IDs are kebab-case names like `cert-manager` and `external-dns
 
 `spec.configSchema` follows Kubernetes CRD-style `openAPIV3Schema` semantics as represented by `k8s.io/apiextensions-apiserver` `JSONSchemaProps`.
 
-Kubara's behavior around that schema is intentionally narrow:
+kubara's behavior around that schema is intentionally narrow:
 
 - stores the definition as `JSONSchemaProps`
 - uses Kubernetes structural schema defaulting to apply config defaults
 - converts the same schema to JSON Schema for validation and schema output
 - does not define a second schema DSL on top of OpenAPI
 
-In practice: write schemas the same way you'd write a Kubernetes CRD `openAPIV3Schema`. Kubara-specific behavior is just loading, defaulting, validating, and rendering them.
+In practice: write schemas the same way you'd write a Kubernetes CRD `openAPIV3Schema`. kubara-specific behavior is just loading, defaulting, validating, and rendering them.
 
 #### 4. Service instance contract in config and templates
 
-Kubara service configuration is a generic map of service IDs to service instances.
+kubara service configuration is a generic map of service IDs to service instances.
 
 Each service instance has a stable shape:
 
@@ -174,7 +174,7 @@ For backward compatibility, the config loader also migrates a few older shapes i
 
 #### 5. Defaulting and validation order
 
-Kubara applies defaults and validation in this order:
+kubara applies defaults and validation in this order:
 
 1. Load raw config YAML.
 2. Migrate legacy config/service shapes to the canonical service contract when needed.
@@ -198,7 +198,7 @@ A few things to note:
 
 Runtime determinism is part of the API contract.
 
-Kubara enforces or relies on deterministic ordering in these places:
+kubara enforces or relies on deterministic ordering in these places:
 
 - catalog files are processed in sorted path order
 - schema service properties are emitted in sorted service-name order
@@ -231,7 +231,7 @@ These are real concerns, but they're follow-on work for future extensions of kub
 
 ### Bottom Line
 
-Kubara will treat services as catalog data, not hardcoded product code.
+kubara will treat services as catalog data, not hardcoded product code.
 
 The minimal stable contract is:
 

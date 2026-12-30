@@ -1179,7 +1179,7 @@ You're not viewing the latest stable version.
   <a href="#part-4-apply-the-clustersecretstore-bootstrap-kubara" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Part 4: Apply the ClusterSecretStore &amp; Bootstrap Kubara
+        Part 4: Apply the ClusterSecretStore &amp; Bootstrap kubara
       
     </span>
   </a>
@@ -3089,7 +3089,7 @@ You're not viewing the latest stable version.
   <a href="#part-4-apply-the-clustersecretstore-bootstrap-kubara" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Part 4: Apply the ClusterSecretStore &amp; Bootstrap Kubara
+        Part 4: Apply the ClusterSecretStore &amp; Bootstrap kubara
       
     </span>
   </a>
@@ -3116,7 +3116,7 @@ You're not viewing the latest stable version.
   
 
 
-<h1 id="kubara-on-google-cloud">Kubara on Google Cloud</h1>
+<h1 id="kubara-on-google-cloud">kubara on Google Cloud</h1>
 <p>If you want to run kubara on a hyperscaler like Google Cloud, there are specific configurations to apply. Here we provide an example that can be conveniently adapted to other major cloud providers.</p>
 <p>In this example we use provider-native components:</p>
 <ul>
@@ -3311,7 +3311,7 @@ gcloud<span class="w"> </span>dns<span class="w"> </span>managed-zones<span clas
 <h3 id="external-secrets">External Secrets</h3>
 <div class="highlight"><span class="filename">Configure GCP for External Secrets</span><pre><span></span><code><span class="c1"># 1. Create a Google service account</span>
 <span class="l l-Scalar l-Scalar-Plain">gcloud iam service-accounts create external-secrets-sa \</span>
-<span class="w">    </span><span class="l l-Scalar l-Scalar-Plain">--display-name="GKE Kubara External Secrets SA"</span>
+<span class="w">    </span><span class="l l-Scalar l-Scalar-Plain">--display-name="GKE kubara External Secrets SA"</span>
 
 <span class="l l-Scalar l-Scalar-Plain"># 2. Grant the service account permission to read secrets (Secret Accessor)</span>
 <span class="l l-Scalar l-Scalar-Plain">gcloud projects add-iam-policy-binding $(gcloud config get-value project) \</span>
@@ -3427,7 +3427,7 @@ gcloud<span class="w"> </span>secrets<span class="w"> </span>create<span class="
 <h4 id="velero">Velero</h4>
 <p>If you want to use Velero see: https://github.com/velero-io/velero-plugin-for-gcp#setup<br />
 Please refer to the official velero docs - feel free to contribute if you have some proposal to enhance this Google Cloud example.</p>
-<h2 id="part-4-apply-the-clustersecretstore-bootstrap-kubara">Part 4: Apply the ClusterSecretStore &amp; Bootstrap Kubara</h2>
+<h2 id="part-4-apply-the-clustersecretstore-bootstrap-kubara">Part 4: Apply the ClusterSecretStore &amp; Bootstrap kubara</h2>
 <p>The <code>ClusterSecretstore</code> can be passed directly into the bootstrap process instead of applying via kubectl (just adjust the path/filename in <code>--with-es-css-file</code> if it differs):</p>
 <div class="highlight"><span class="filename">kubara bootstrap</span><pre><span></span><code>kubara<span class="w"> </span>bootstrap<span class="w"> </span>gcp<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--with-es-css-file<span class="w"> </span>clustersecretstore.yaml

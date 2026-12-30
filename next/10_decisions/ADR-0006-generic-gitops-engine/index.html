@@ -2836,7 +2836,7 @@ You're not viewing the latest stable version.
 </table>
 <h1 id="support-multiple-gitops-engines-and-top-level-gitops-configuration">Support multiple GitOps engines and top-level GitOps configuration</h1>
 <h2 id="context-and-problem">Context and problem</h2>
-<p>Kubara originally tied everything directly to Argo CD and put the settings inside each cluster entry (<code>clusters[].argocd</code>):
+<p>kubara originally tied everything directly to Argo CD and put the settings inside each cluster entry (<code>clusters[].argocd</code>):
 - The cluster configuration required an <code>argocd</code> block (<code>src/internal/config/types.go:65</code>).
 - Environment variables specifically named Argo CD, such as <code>ARGOCD_GIT_HTTPS_URL</code> and <code>ARGOCD_WIZARD_ACCOUNT_PASSWORD</code> (<code>src/internal/envconfig/env.go:39-42</code>).
 - The catalog code hardcoded <code>BootstrapServiceArgoCD = "argo-cd"</code> (<code>src/internal/catalog/bootstrap.go:10</code>).
