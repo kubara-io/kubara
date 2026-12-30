@@ -2,6 +2,7 @@ package k8s
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func newTestK8sClient(objects ...runtime.Object) *Client {
@@ -106,6 +108,7 @@ func TestResourceInterfaceWithDefaultNamespace(t *testing.T) {
 		name             string
 		obj              *unstructured.Unstructured
 		defaultNamespace string
+		wantNamespace    string
 		verify           func(t *testing.T)
 	}{
 		{
@@ -115,6 +118,7 @@ func TestResourceInterfaceWithDefaultNamespace(t *testing.T) {
 				"metadata": map[string]any{"name": "cm-explicit", "namespace": "custom"},
 			}},
 			defaultNamespace: "flux-system",
+			wantNamespace:    "custom",
 			verify: func(t *testing.T) {
 				_, err := client.DynamicClient.Resource(cmGVR).Namespace("custom").Get(ctx, "cm-explicit", metav1.GetOptions{})
 				assert.True(t, apierrors.IsNotFound(err))
@@ -127,6 +131,7 @@ func TestResourceInterfaceWithDefaultNamespace(t *testing.T) {
 				"metadata": map[string]any{"name": "cm-flux"},
 			}},
 			defaultNamespace: "flux-system",
+			wantNamespace:    "flux-system",
 			verify: func(t *testing.T) {
 				_, err := client.DynamicClient.Resource(cmGVR).Namespace("flux-system").Get(ctx, "cm-flux", metav1.GetOptions{})
 				assert.True(t, apierrors.IsNotFound(err))
@@ -139,6 +144,7 @@ func TestResourceInterfaceWithDefaultNamespace(t *testing.T) {
 				"metadata": map[string]any{"name": "cm-default"},
 			}},
 			defaultNamespace: "",
+			wantNamespace:    "default",
 			verify: func(t *testing.T) {
 				_, err := client.DynamicClient.Resource(cmGVR).Namespace("default").Get(ctx, "cm-default", metav1.GetOptions{})
 				assert.True(t, apierrors.IsNotFound(err))
@@ -151,6 +157,7 @@ func TestResourceInterfaceWithDefaultNamespace(t *testing.T) {
 				"metadata": map[string]any{"name": "cr-global"},
 			}},
 			defaultNamespace: "flux-system",
+			wantNamespace:    "",
 			verify: func(t *testing.T) {
 				_, err := client.DynamicClient.Resource(crGVR).Get(ctx, "cr-global", metav1.GetOptions{})
 				assert.True(t, apierrors.IsNotFound(err))
@@ -160,10 +167,52 @@ func TestResourceInterfaceWithDefaultNamespace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dr, err := client.resourceInterfaceWithDefaultNamespace(tt.obj, tt.defaultNamespace)
+			dr, ns, err := client.resolveResourceInterface(tt.obj, tt.defaultNamespace)
 			require.NoError(t, err)
+			assert.Equal(t, tt.wantNamespace, ns)
 			require.NoError(t, dr.Delete(ctx, tt.obj.GetName(), metav1.DeleteOptions{}))
 			tt.verify(t)
 		})
 	}
+}
+
+func TestApplyAndDeleteErrorsIncludeResolvedNamespace(t *testing.T) {
+	ctx := context.Background()
+	objWithoutNS := &unstructured.Unstructured{
+		Object: map[string]any{
+			"apiVersion": "v1",
+			"kind":       "ConfigMap",
+			"metadata": map[string]any{
+				"name": "hook-cm",
+			},
+		},
+	}
+
+	t.Run("ApplyObject error reports defaultNamespace", func(t *testing.T) {
+		client := newTestK8sClient()
+		fakeDyn := client.DynamicClient.(*dynamicfake.FakeDynamicClient)
+		fakeDyn.PrependReactor("patch", "configmaps", func(action k8stesting.Action) (bool, runtime.Object, error) {
+			assert.Equal(t, "flux-system", action.GetNamespace())
+			return true, nil, errors.New("boom")
+		})
+
+		opts := DefaultApplyOptions()
+		opts.DefaultNamespace = "flux-system"
+		err := client.ApplyObject(ctx, objWithoutNS, opts)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `"flux-system/hook-cm"`)
+	})
+
+	t.Run("DeleteObjectAndWait error reports defaultNamespace", func(t *testing.T) {
+		client := newTestK8sClient()
+		fakeDyn := client.DynamicClient.(*dynamicfake.FakeDynamicClient)
+		fakeDyn.PrependReactor("delete", "configmaps", func(action k8stesting.Action) (bool, runtime.Object, error) {
+			assert.Equal(t, "flux-system", action.GetNamespace())
+			return true, nil, errors.New("boom")
+		})
+
+		err := client.DeleteObjectAndWait(ctx, objWithoutNS, "flux-system")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `"flux-system/hook-cm"`)
+	})
 }
