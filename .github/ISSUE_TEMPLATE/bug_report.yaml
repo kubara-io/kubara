@@ -1,6 +1,6 @@
 ---
 name: "🐛 Bug report"
-description: Report a bug in Kubara
+description: Report a bug in kubara
 title: "[Bug]: "
 labels: ["bug", "triage"]
 assignees: []
@@ -12,7 +12,7 @@ body:
       description: |
         Describe what happened, what you expected, and how it affects you.
         Read the [contribution guide](https://github.com/kubara-io/kubara/blob/main/CONTRIBUTING.md) before filing an issue.
-      placeholder: Kubara did ... but I expected ...
+      placeholder: kubara did ... but I expected ...
     validations:
       required: true
 
@@ -32,9 +32,9 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Include the Kubara version and any details needed to reproduce the issue.
+      description: Include the kubara version and any details needed to reproduce the issue.
       placeholder: |
-        - Kubara version: v1.4.2
+        - kubara version: v1.4.2
         - Kubernetes version: 1.28 (EKS)
         - Helm version: 3.13
         - Platform: kind
@@ -55,5 +55,5 @@ body:
       options:
         - label: I have searched existing issues
           required: true
-        - label: I can reproduce this with the latest version of Kubara
+        - label: I can reproduce this with the latest version of kubara
           required: false

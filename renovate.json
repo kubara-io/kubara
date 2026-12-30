@@ -5,7 +5,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Update built-in Kubara Catalog OCI references",
+      "description": "Update built-in kubara Catalog OCI references",
       "managerFilePatterns": [
         "/^src\\/internal\\/catalog\\/bootstrap\\.go$/",
         "/^docs\\/content\\/.*\\.md$/"
@@ -44,7 +44,7 @@
         "ghcr.io/kubara-io/catalogs/bootstrap",
         "ghcr.io/kubara-io/catalogs/general"
       ],
-      "groupName": "Kubara catalogs",
+      "groupName": "kubara catalogs",
       "groupSlug": "kubara-catalogs"
     },
     {

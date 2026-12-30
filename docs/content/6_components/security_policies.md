@@ -1,6 +1,6 @@
 # Security: Kyverno policies
 
-Kubara includes Kyverno and a curated policy set to validate Kubernetes resources before they run.
+kubara includes Kyverno and a curated policy set to validate Kubernetes resources before they run.
 
 ## Why policies matter
 
@@ -8,7 +8,7 @@ Platform teams need baseline guardrails that catch security and operational mist
 
 ## Core architecture
 
-Kubara splits policy management into three components:
+kubara splits policy management into three components:
 
 1. **kyverno**: Admission controller and background scanner.
 2. **kyverno-policies**: Curated validation rules shipped with the platform.

@@ -1,6 +1,6 @@
 ---
 blank_issues_enabled: false
 contact_links:
-  - name: Report security vulnerabilities in Kubara
+  - name: Report security vulnerabilities in kubara
     url: https://github.com/kubara-io/kubara/security/policy
-    about: Please read here how you can report security vulnerabilities in Kubara.
+    about: Please read here how you can report security vulnerabilities in kubara.

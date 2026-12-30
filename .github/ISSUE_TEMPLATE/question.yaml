@@ -1,6 +1,6 @@
 ---
 name: "❓ Question or support"
-description: Ask a question or request clarification about Kubara
+description: Ask a question or request clarification about kubara
 title: "[Question]: "
 labels: ["question", "help wanted", "triage"]
 assignees: []

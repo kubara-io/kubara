@@ -1,6 +1,6 @@
 ---
 name: "✨ Feature request"
-description: Suggest a new feature for Kubara
+description: Suggest a new feature for kubara
 title: "[Feature]: "
 labels: ["feature request", "triage"]
 assignees: []
@@ -21,7 +21,7 @@ body:
     attributes:
       label: Proposed solution
       description: Describe the behaviour you want. Alternatives are welcome when they would solve the problem differently.
-      placeholder: Kubara should ...
+      placeholder: kubara should ...
     validations:
       required: true
 

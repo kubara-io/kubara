@@ -67,9 +67,9 @@ jobs:
             --arg notes "$CLEAN_NOTES" \
             '{
               text:
-                ("*Kubara " + $tag + " is released now!*" + "\n\n" +
-                 "Hi Kubara Community! @all" + "\n" +
-                 "Happy to share that we released " + $tag + " of Kubara today: " + $url + "\n\n" +
+                ("*kubara " + $tag + " is released now!*" + "\n\n" +
+                 "Hi kubara Community! @all" + "\n" +
+                 "Happy to share that we released " + $tag + " of kubara today: " + $url + "\n\n" +
                  "Check out the release notes below and feel free to ask questions in this group." + "\n\n" +
                  $notes)
             }')

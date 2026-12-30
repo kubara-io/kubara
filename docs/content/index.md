@@ -9,11 +9,11 @@
 
 ### A package manager for your platform
 
-Helm packages and deploys one application. Kubara applies that idea to an entire Kubernetes platform across a fleet of clusters.
+Helm packages and deploys one application. kubara applies that idea to an entire Kubernetes platform across a fleet of clusters.
 
-A kubara catalog can bundle Helm charts, Terraform modules, scripts, and the whole GitOps structure needed for your platform. Kubara uses such a catalog to render reproducible manifests and bootstraps a central **hub cluster** that uses Argo CD to manage and reconcile identical platform environments across **hundreds of spoke clusters**.
+A kubara catalog can bundle Helm charts, Terraform modules, scripts, and the whole GitOps structure needed for your platform. kubara uses such a catalog to render reproducible manifests and bootstraps a central **hub cluster** that uses Argo CD to manage and reconcile identical platform environments across **hundreds of spoke clusters**.
 
-Kubara is not an operator. It does not install a kubara controller or other kubara runtime components in your cluster. After bootstrap, Argo CD reconciles the generated platform state from Git but kubara pre-templates the cross-integration of all your platform components for you.
+kubara is not an operator. It does not install a kubara controller or other kubara runtime components in your cluster. After bootstrap, Argo CD reconciles the generated platform state from Git but kubara pre-templates the cross-integration of all your platform components for you.
 
 In short, kubara is a CLI for building, packaging, and bootstrapping Kubernetes platforms. Inspired by real-world needs at Schwarz Group to standardize and operate large-scale environments through pure GitOps.
 

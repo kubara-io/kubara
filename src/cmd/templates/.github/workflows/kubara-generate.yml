@@ -1,4 +1,4 @@
-name: Generate Kubara artifacts
+name: Generate kubara artifacts
 # Uses config.yaml and its catalogs from the repository root.
 
 on:
@@ -64,7 +64,7 @@ jobs:
           ref: ${{ steps.target.outputs.head || steps.target.outputs.branch }}
           persist-credentials: false
 
-      - name: Install Kubara
+      - name: Install kubara
         uses: kubara-io/kubara-action@7525333662824339b4df949ef5e5e82a518cae65 # v0.1.0
         with:
           version: ${{ env.KUBARA_VERSION }}
@@ -91,7 +91,7 @@ jobs:
             mkdir -p "$RUNNER_TEMP/kubara/home/.kubara"
             cp "$HOME/.kubara/credentials.json" "$RUNNER_TEMP/kubara/home/.kubara/credentials.json"
           fi
-          # Kubara v0.18.0 validates project and Argo CD env vars even in CI; supply CI-only placeholders.
+          # kubara v0.18.0 validates project and Argo CD env vars even in CI; supply CI-only placeholders.
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/kubara/home" LANG=C.UTF-8 \
             PROJECT_NAME=kubara-ci \
             PROJECT_STAGE=ci \
@@ -108,7 +108,7 @@ jobs:
             find $existing_dirs -type f \
               \( -name 'set-env-changeme.sh' -o -name 'set-env-changeme.ps1' \) -delete
           fi
-          # Kubara also persists schema migrations to its source configuration.
+          # kubara also persists schema migrations to its source configuration.
           for path in config.yaml platform-configs platform-components; do
             if [ -e "$path" ] || [ -n "$(git ls-files -- "$path")" ]; then
               git add -A -- "$path"
@@ -171,7 +171,7 @@ jobs:
         run: |
           {
             echo '<!-- kubara-generate -->'
-            printf '### Kubara generate: %s\n\n[Workflow run](%s)\n\n' "$RESULT" "$RUN_URL"
+            printf '### kubara generate: %s\n\n[Workflow run](%s)\n\n' "$RESULT" "$RUN_URL"
             echo '<details><summary>Generation output (last 40 KB)</summary><pre>'
             # Strip ANSI terminal escape codes and HTML-escape characters for comment rendering
             tail -c 40000 "$RUNNER_TEMP/kubara/generate.log" \

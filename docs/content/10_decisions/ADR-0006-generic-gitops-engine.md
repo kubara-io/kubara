@@ -6,7 +6,7 @@
 
 ## Context and problem
 
-Kubara originally tied everything directly to Argo CD and put the settings inside each cluster entry (`clusters[].argocd`):
+kubara originally tied everything directly to Argo CD and put the settings inside each cluster entry (`clusters[].argocd`):
 - The cluster configuration required an `argocd` block (`src/internal/config/types.go:65`).
 - Environment variables specifically named Argo CD, such as `ARGOCD_GIT_HTTPS_URL` and `ARGOCD_WIZARD_ACCOUNT_PASSWORD` (`src/internal/envconfig/env.go:39-42`).
 - The catalog code hardcoded `BootstrapServiceArgoCD = "argo-cd"` (`src/internal/catalog/bootstrap.go:10`).
