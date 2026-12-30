@@ -59,7 +59,7 @@ Hint:
 
 kubara resolves catalogs in layers:
 
-1. The global **bootstrap catalog** provides the fixed Argo CD and bootstrap CRD foundation.
+1. The global **bootstrap catalog** provides the fixed GitOps engine (`argo-cd` or `flux`) and bootstrap CRD foundation.
 2. Each cluster selects one or more ordered catalogs through its `catalogs` list.
 3. Repeated `--catalog` flags append command-specific catalogs after the cluster catalogs.
 
@@ -77,7 +77,7 @@ spec:
         - oci://ghcr.io/kubara-io/catalogs/general:7.0.0
 ```
 
-`spec.bootstrapCatalog` is optional. When omitted or empty, kubara uses its versioned default bootstrap catalog. The bootstrap services `argo-cd`, `bootstrap-crds`, and `cluster-credential-rotator` are always part of the foundation and are not configurable entries under `spec.hub.services` or `spec.spokes[].services`.
+`spec.bootstrapCatalog` is optional. When omitted or empty, kubara uses its versioned default bootstrap catalog. The bootstrap services `argo-cd`, `flux`, `bootstrap-crds`, and `cluster-credential-rotator` are always part of the foundation (with only the active `spec.gitops.engine` service rendered) and are not configurable entries under `spec.hub.services` or `spec.spokes[].services`.
 
 The official bootstrap and general catalogs are maintained in [kubara-io/catalogs](https://github.com/kubara-io/catalogs); choose released versions from [its releases](https://github.com/kubara-io/catalogs/releases).
 

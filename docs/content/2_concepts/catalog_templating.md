@@ -22,6 +22,7 @@ platform-configs/my-hub-dev/helm/homer-dashboard/values.generated.yaml
 ```
 
 Files without the `.tplt` suffix are copied as-is.
+If a `.tplt` file renders to empty or whitespace-only output, kubara skips writing it and deletes any stale previously generated file at that output path.
 
 ## What data is available in templates?
 
@@ -44,6 +45,7 @@ That means templates can read fields such as:
 - `.cluster.dnsName`
 - `.cluster.networking.ingress.className`
 - `.cluster.terraform.provider`
+- `.cluster.extraValuesFiles` *(map of `<chartPath>` to sorted user-managed `values-*.yaml` filenames discovered under `platform-configs/<cluster>/helm/<chartPath>/`)*
 
 It also includes the current cluster's resolved services under:
 
@@ -112,7 +114,7 @@ Templates supporting older CLI versions can fall back to this field.
 
 `.gitops` contains the top-level GitOps configuration:
 
-- `.gitops.engine` (e.g. `argocd`)
+- `.gitops.engine` (`argocd` or `flux`)
 - `.gitops.selfManaged` (`enabled` or `disabled`)
 - `.gitops.repo` (repository sources and target revisions)
 - `.gitops.helmRepo.url` (optional Helm chart repository)
@@ -120,7 +122,7 @@ Templates supporting older CLI versions can fall back to this field.
 
 kubara migrates `v1alpha6` configs to `v1alpha7` (`PlatformSetup`), moving `clusters[].argocd` to `spec.gitops` with `engine: argocd`, promoting the hub cluster to `spec.hub`, moving spoke clusters to `spec.spokes`, and removing the redundant `type` and `argocd` fields. For existing catalogs, `.cluster.type` and `.cluster.argocd` (on the hub) are populated in memory for backwards compatibility.
 
-Spoke clusters can optionally define `gitopsOverrides` (such as `targetRevision` or `path`) to override selected top-level GitOps settings, which is exposed under `.cluster.gitopsOverrides` (on the spoke) and `.spokes[].gitopsOverrides` (on the hub).
+Spoke clusters can optionally define `gitopsOverrides` (such as `targetRevision` or `path`) to override selected top-level GitOps settings, which is exposed under `.cluster.gitopsOverrides` (on the spoke) and `.spokes[].gitopsOverrides` (on the hub). On the hub, each spoke entry also exposes `.spokes[].extraValuesFiles` for its discovered `values-*.yaml` overrides.
 
 ### `.catalog`
 
